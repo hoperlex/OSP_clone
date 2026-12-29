@@ -27,6 +27,7 @@ const COMPONENTS = {
   'action-menu': 'ActionMenu',
   'segmented': 'Segmented',
   'tabs': 'Tabs',
+  'board': 'Board',
 }
 const readLayerFiles = (exts) => {
   const out = []

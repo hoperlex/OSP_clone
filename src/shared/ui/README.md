@@ -10,6 +10,7 @@
 `virtual-table-body/VirtualTableBody` (окно строк), `icon-action/IconAction` и `action-button/ActionButton` (действия),
 `guided-tour/GuidedTour` (подсказки по шагам),
 `action-menu/ActionMenu` (меню действий), `segmented/Segmented` (переключатель), `tabs/Tabs` (вкладки),
+`board/Board` (доска с колонками и переносом карточек),
 `tokens.css` (токены слоя). Стенд для проверки вида — `tests/tender/ui/shared-ui-stand.jsx` (адрес `/__shared-ui`),
 тест — `tests/tender/shared-ui.test.mjs`. Чип контакта — `contact-chip/ContactChip` (см. ниже).
 
@@ -301,3 +302,42 @@ Tab и Shift+Tab ходят по кругу внутри окна; Escape и к�
 
 **Тесты трёх элементов.** `tests/tender/shared-ui-controls.test.mjs`; стенд — `tests/tender/ui/shared-ui-controls.jsx`, блок
 `data-stand-block="controls"` на `/__shared-ui`.
+
+## Доска `Board`
+
+`import { Board } from '…/shared/ui/board'`. Колонки с карточками в ряд: перенос мышью с копией под указателем и заглушкой
+места, прокрутка доски удержанием и у края, «Показать ещё», сворачивание колонок, меню карточки, возврат фокуса. Данные,
+права, порядок карточек, свёрнутые колонки и запись — у страницы; доска помнит только, сколько карточек показано, и
+положение прокрутки. `memo`: свойства страницы, не связанные с доской, её не перерисовывают.
+
+| Свойство | Что задаёт |
+|---|---|
+| `columns` | `{ key, label, color, items, rev?, droppable = true, collapsible?, collapsed?, expandLabel?, sort?, actions? }`; `items` уже отсортированы страницей |
+| `getId(item)` | номер карточки (строка или число); в `onDrop` возвращается как есть |
+| `renderCard(item, { openMenu, titleProps })` | содержимое карточки. `titleProps` — на название (кнопку): на него встаёт фокус, и за него тащат. `openMenu(кнопка «⋮»)` |
+| `renderMenu({ item, anchor, onClose, followItem })` | меню; `anchor` — кнопка «⋮» (элемент DOM). `followItem()` — перед действием, которое переносит или убирает карточку |
+| `boardKey`, `pageSize` | набор колонок; порция «Показать ещё» (без `pageSize` показаны все) |
+| `canMove` (`false`), `canPlace` (`true`), `waiting` | переносить (значение или `item => boolean`), расставлять внутри колонки; перенос пишется |
+| `covered` | поверх доски открыто окно — фокус она не берёт |
+| `placeByDate(column, item)` | перед какой карточкой встанет в колонке по дате; `null` — в конец |
+| `seenOf(item)`, `onDrop({ id, column, place, seen })` | снимок на начало переноса; итог переноса |
+| `onSortChange(column)`, `onCollapsedChange(column, collapsed)` | порядок и свёрнутые хранит страница |
+| `scrollKey` | ключ `sessionStorage` для положения прокрутки |
+| `columnWidth` | `'19rem'` (по умолчанию) или `{ min, max }` — колонки делят ряд; до 640px всегда 85vw |
+| `fill` | от 769px: доска и колонки тянутся на высоту родителя (родитель — flex-столбец) |
+| `label`, `emptyText`, `className` | имя доски, «Пусто», класс страницы на корне |
+
+- **`place`** — три разных значения: `{ before: id }`, `'end'`, `'none'` (колонка по дате, свёрнутая полоса, `canPlace` нет).
+  `'end'` и `'none'` не сводить к одному: при `'none'` страница ставит карточку наверх. Бросок, ничего не меняющий, не сообщается.
+- **`sort`** — `{ mode: 'manual' | 'newest' | 'oldest', hint, text }`; `mode` не `manual` — колонка показана по дате.
+- **`actions`** — кнопки шапки `{ key, label, title?, icon, onClick(column), tone?: 'accent', end?, disabled? }`; `end` — после
+  кнопки сворачивания. Колонка перерисовывается, когда меняются подписи и признаки, а не объекты.
+- **`rev`** — строка: всё, что читает `renderCard`, кроме самой карточки. Карточка перерисовывается, только когда сменился объект
+  карточки или `rev` колонки; новая функция `renderCard` сама по себе ничего не перерисовывает.
+- **«Показать ещё»** действует в каждой колонке, счётчик — по всем карточкам. Бросок под последнюю показанную — перед первой
+  скрытой; пришедшая из другой колонки остаётся на виду (показано на одну больше).
+- **Обращения страницы** (`ref`): `panFrom(event)` — тянуть доску за шапку страницы (`onPointerDown`), `focusCard(id)` —
+  название карточки, а нет его на экране — доска, `isDragging()`.
+- **Не тащат и не тянут** за кнопки (кроме названия), поля, `label`, `.fdrop`, `[data-popup]`, `[data-board-nodrag]`.
+- **Отступления от правил слоя.** Телефонный вид — по ширине окна (640px), а не контейнера: колонка задана долей экрана.
+- **Тесты.** `tests/tender/shared-board.test.mjs`; стенд — блок `board` на `/__shared-ui` (`shared-ui-board.jsx`).

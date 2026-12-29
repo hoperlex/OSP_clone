@@ -16,6 +16,7 @@ import { LinkList, LinkListItem } from '../../../src/shared/ui/link-list'
 import { LoadingState } from '../../../src/shared/ui/loading-state'
 import ControlsDemo from './shared-ui-controls.jsx'
 import RegistryDemo from './shared-ui-registry.jsx'
+import BoardDemo from './shared-ui-board.jsx'
 
 const WIDTHS = ['20rem', '35.9rem', '36.1rem', '60rem']
 
@@ -241,6 +242,7 @@ export default function SharedUiStand() {
       <RegistryDemo />
       <DialogDemo />
       <TourDemo />
+      <BoardDemo />
     </div>
   )
 }
