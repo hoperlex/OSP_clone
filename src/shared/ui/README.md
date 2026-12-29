@@ -323,7 +323,7 @@ Tab и Shift+Tab ходят по кругу внутри окна; Escape и к�
 | `seenOf(item)`, `onDrop({ id, column, place, seen })` | снимок на начало переноса; итог переноса |
 | `onSortChange(column)`, `onCollapsedChange(column, collapsed)` | порядок и свёрнутые хранит страница |
 | `scrollKey` | ключ `sessionStorage` для положения прокрутки |
-| `columnWidth` | `'19rem'` (по умолчанию) или `{ min, max }` — колонки делят ряд; до 640px всегда 85vw |
+| `columnWidth` | `'19rem'` (по умолчанию) или `{ min, max }`: от 769px колонки делят ряд, уже — по `min`; до 640px всегда 85vw |
 | `fill` | от 769px: доска и колонки тянутся на высоту родителя (родитель — flex-столбец) |
 | `label`, `emptyText`, `className` | имя доски, «Пусто», класс страницы на корне |
 

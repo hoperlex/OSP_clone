@@ -114,6 +114,7 @@ const FLAGS = [
   ['waiting', 'перенос пишется', false],
   ['fill', 'на всю высоту', false],
   ['shared', 'колонки делят ряд', false],
+  ['pair', 'только две колонки', false],
   ['caption', 'подписи карточек другие', false],
   ['noTitle', 'название не помечено', false],
   ['mounted', 'доска на странице', true],
@@ -161,7 +162,8 @@ export default function BoardDemo() {
   }, [lanes, flag])
 
   const move = (id, column, place = 'none') => setLanes((prev) => moved(prev, id, column, place))
-  const columns = LANES.map((lane) => {
+  const lanesShown = flags.pair ? LANES.filter((lane) => lane.key === 'queue' || lane.key === 'date') : LANES
+  const columns = lanesShown.map((lane) => {
     const mode = sorts[lane.key] || 'manual'
     return {
       key: lane.key,

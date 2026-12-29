@@ -658,6 +658,22 @@ describe('Доска src/shared/ui/board на стенде /__shared-ui', { skip
     }
   })
 
+  it('ширина колонок: общий ряд делят от 769px, уже — по 16rem, а на телефоне 85 % экрана', async () => {
+    // Две колонки: делить им есть что уже на 641px.
+    for (const [width, fixed] of [[640, 640 * 0.85], [641, 256], [768, 256], [769, null]]) {
+      await open(async (page) => {
+        await flag(page, 'shared', true)
+        await flag(page, 'pair', true)
+        const inner = await board(page).evaluate((el) => el.clientWidth - parseFloat(getComputedStyle(el).paddingLeft) - parseFloat(getComputedStyle(el).paddingRight))
+        const want = fixed ?? (inner - 8) / 2
+        if (fixed === null) assert.ok(want > 300 && want < 480, `есть что делить: ${want}`)
+        const list = await widths(page)
+        assert.equal(list.length, 2)
+        for (const value of list) assert.ok(Math.abs(value - want) <= 1, `${width}: ${list}, ждали ${want}`)
+      }, { viewport: { width, height: 900 } })
+    }
+  })
+
   it('fill: доска на всю высоту рамки; без него колонки не выше окна', () => open(async (page) => {
     const height = (sel) => page.locator(sel).evaluate((el) => Math.round(el.getBoundingClientRect().height))
     // Окно низкое нарочно: без fill колонка ограничена им, а рамка выше этого предела.

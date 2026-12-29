@@ -33,7 +33,11 @@
 }
 /* Ширина от содержимого не зависит: ни от длины названия, ни от числа показанных карточек. */
 .sh-board--fixed > .sh-board__column { flex: 0 0 var(--sh-board-col-w); min-width: 0; }
-.sh-board--shared > .sh-board__column { flex: 1 1 0; min-width: var(--sh-board-min-w); max-width: var(--sh-board-max-w); }
+.sh-board--shared > .sh-board__column { flex: 0 0 var(--sh-board-min-w); min-width: 0; }
+/* Делить ряд колонки начинают от 769px: уже — стоят по наименьшей ширине. */
+@media (min-width: 769px) {
+  .sh-board--shared > .sh-board__column { flex: 1 1 0; min-width: var(--sh-board-min-w); max-width: var(--sh-board-max-w); }
+}
 [data-theme='dark'] .sh-board__column { background: color-mix(in srgb, var(--bg-primary) 70%, var(--bg-secondary)); }
 .sh-board__column.is-over {
   border-color: var(--primary-color);
