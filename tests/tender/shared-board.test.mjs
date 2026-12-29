@@ -1,0 +1,644 @@
+// Доска src/shared/ui/board в браузере: стенд tests/tender/ui, страница /__shared-ui, блок shared-ui-board.jsx. Остальные
+// блоки стенда тесты прячут: они шире телефона и к доске не относятся.
+// В блоке: «queue» — 45 карточек (номера 1–45), «date» — 25 по дате (101–125), «folded» — свёрнутая (201–203), «locked» —
+// не принимает (301–303), «empty» — пустая, «work» — с кнопками в шапке (401–405). Карточки 2 по дате встаёт между 103 и 104.
+import { describe, it, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+import { startStand, browserLaunchOptions, REPO } from './lib/stand.mjs'
+
+const launch = browserLaunchOptions()
+const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
+// Высокое окно: два десятка карточек колонки видны целиком, цель броска не уезжает из-под указателя.
+const TALL = { width: 1920, height: 2300 }
+
+// Счётчик отрисовок — как в React DevTools: флаг PerformedWork, обход только изменившихся поддеревьев.
+function countRenders() {
+  window.__renders = { cards: [], columns: [] }
+  const walk = (fiber, prev) => {
+    if (fiber.flags & 1) {
+      if (fiber.type?.name === 'DemoCard') window.__renders.cards.push(fiber.memoizedProps.item.id)
+      if (fiber.type?.name === 'BoardColumn') window.__renders.columns.push(fiber.memoizedProps.column)
+    }
+    if (fiber.child !== prev?.child) {
+      for (let c = fiber.child; c; c = c.sibling) walk(c, c.alternate)
+    }
+  }
+  window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+    isDisabled: false,
+    supportsFiber: true,
+    renderers: new Map(),
+    inject: () => 1,
+    onCommitFiberUnmount: () => {},
+    onPostCommitFiberRoot: () => {},
+    onCommitFiberRoot: (_, root) => walk(root.current, root.current.alternate),
+  }
+}
+
+describe('Доска src/shared/ui/board на стенде /__shared-ui', { skip: !launch && 'Нет Chromium/Chrome/Edge', timeout: 600000 }, () => {
+  let stand
+  let browser
+
+  before(async () => {
+    stand = await startStand(REPO)
+    browser = await chromium.launch({ ...launch, headless: true })
+  })
+  after(async () => {
+    await browser?.close()
+    await stand?.server.close()
+  })
+
+  const ready = async (page) => {
+    await page.locator('[data-stand-block="board"] .sh-board').waitFor({ timeout: 120000 })
+    await page.addStyleTag({ content: '[data-stand="shared-ui"] > :not([data-stand-block="board"]) { display: none !important; }' })
+  }
+
+  async function open(run, { viewport = TALL, mobile, renders } = {}) {
+    const context = await browser.newContext({ locale: 'ru-RU', viewport, ...(mobile ? { hasTouch: true, isMobile: true } : {}) })
+    const page = await context.newPage()
+    page.setDefaultTimeout(20000)
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()) })
+    try {
+      if (renders) await page.addInitScript(countRenders)
+      await page.goto(`${stand.url}?route=/__shared-ui`)
+      await ready(page)
+      await run(page)
+      assert.deepEqual(errors, [])
+    } finally {
+      await context.close().catch(() => {})
+    }
+  }
+
+  const board = (page) => page.locator('.sh-board')
+  const column = (page, key) => page.locator(`.sh-board__column[data-column="${key}"]`)
+  const card = (page, id) => page.locator(`.sh-board__body [data-card="${id}"]`)
+  const title = (page, id) => card(page, id).locator('[data-board-title]')
+  const more = (page, key) => column(page, key).locator('.sh-board__more')
+  const count = (page, key) => column(page, key).locator('.sh-board__count').first().textContent()
+  // Номера показанных карточек колонки по порядку (несомая скрыта и в них не входит).
+  const ids = (page, key) => column(page, key).locator('.sh-board__item:not([hidden])').evaluateAll((list) => list.map((el) => Number(el.dataset.item)))
+  // Содержимое колонки по порядку вместе с заглушкой и кнопкой.
+  const layout = (page, key) => column(page, key).locator('.sh-board__body').evaluate((body) => [...body.children]
+    .filter((el) => !el.hidden)
+    .map((el) => (el.dataset.item ? Number(el.dataset.item) : el.className.replace('sh-board__', ''))))
+  const drops = (page) => page.evaluate(() => window.__drops)
+  const flag = async (page, name, on) => { await page.locator(`[data-demo="${name}"]`).setChecked(on) }
+  const frames = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  const focused = (page) => page.evaluate(() => {
+    const el = document.activeElement
+    if (el.classList.contains('sh-board')) return 'доска'
+    if (el === document.body) return 'страница'
+    if (el.hasAttribute('data-board-title')) return `название ${el.closest('[data-card]').dataset.card}`
+    return el.getAttribute('aria-label') || el.dataset.demo || el.tagName
+  })
+
+  // Нажать на карточке и сдвинуть за порог: карточка «в руке».
+  async function lift(page, id) {
+    await title(page, id).scrollIntoViewIfNeeded()
+    const box = await title(page, id).boundingBox()
+    await page.mouse.move(box.x + 30, box.y + 8)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 40, box.y + 14, { steps: 3 })
+    await page.locator('.sh-board__ghost').waitFor()
+  }
+  // Подвести указатель к цели. Заглушка раздвигает карточки, поэтому ведём и ещё раз, как рука.
+  async function over(page, target, at = 0.5) {
+    for (let i = 0; i < 3; i += 1) {
+      const box = await target.boundingBox()
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height * at, { steps: 3 })
+      await frames(page)
+    }
+  }
+  async function release(page) {
+    await page.mouse.up()
+    await frames(page)
+  }
+  async function drag(page, id, target, at) {
+    await lift(page, id)
+    await over(page, target, at)
+    await release(page)
+  }
+  const body = (page, key) => column(page, key).locator('.sh-board__body')
+  async function menu(page, id, item) {
+    await card(page, id).locator('.demo-card__more').click()
+    await page.getByRole('menuitem', { name: item, exact: true }).click()
+    await frames(page)
+  }
+
+  it('первые двадцать и «Показать ещё»: счётчик — по всем, показанное помнится по набору колонок', () => open(async (page) => {
+    assert.deepEqual(await ids(page, 'queue'), range(1, 20))
+    assert.equal(await count(page, 'queue'), '45')
+    assert.equal((await more(page, 'queue').textContent()).trim(), 'Показать ещё 20 · осталось 25')
+    assert.equal((await more(page, 'date').textContent()).trim(), 'Показать ещё 5 · осталось 5')
+    assert.equal(await more(page, 'work').count(), 0)
+    await more(page, 'queue').click()
+    assert.equal((await ids(page, 'queue')).length, 40)
+    assert.equal((await more(page, 'queue').textContent()).trim(), 'Показать ещё 5 · осталось 5')
+    assert.equal((await ids(page, 'date')).length, 20, 'другая колонка — по-прежнему двадцать')
+    await page.locator('[data-demo="boardKey"]').click()
+    assert.equal((await ids(page, 'queue')).length, 20, 'у другого набора своё')
+    await page.locator('[data-demo="boardKey"]').click()
+    assert.equal((await ids(page, 'queue')).length, 40)
+    await more(page, 'queue').click()
+    assert.equal((await ids(page, 'queue')).length, 45)
+    assert.equal(await more(page, 'queue').count(), 0)
+    assert.equal(await count(page, 'queue'), '45')
+  }))
+
+  it('бросок перед карточкой: в своей колонке и из другой — place { before }, номера числами', () => open(async (page) => {
+    await drag(page, 3, card(page, 1), 0.2)
+    assert.deepEqual(await drops(page), [{ id: 3, column: 'queue', place: { before: 1 }, seen: 'первая' }])
+    assert.deepEqual((await ids(page, 'queue')).slice(0, 4), [3, 1, 2, 4])
+    await drag(page, 401, card(page, 5), 0.2)
+    assert.deepEqual((await drops(page))[1], { id: 401, column: 'queue', place: { before: 5 }, seen: 'первая' })
+    assert.deepEqual((await ids(page, 'queue')).slice(2, 6), [2, 4, 401, 5])
+    assert.match(await page.locator('[data-demo="log"]').textContent(), /"before":1.*"before":5/)
+  }))
+
+  it('под последней карточкой и в пустую колонку — place «end»', () => open(async (page) => {
+    await drag(page, 1, card(page, 405), 0.9)
+    assert.deepEqual(await drops(page), [{ id: 1, column: 'work', place: 'end', seen: 'первая' }])
+    assert.deepEqual(await ids(page, 'work'), [...range(401, 405), 1])
+    await drag(page, 2, body(page, 'empty'))
+    assert.deepEqual((await drops(page))[1], { id: 2, column: 'empty', place: 'end', seen: 'первая' })
+    assert.deepEqual(await ids(page, 'empty'), [2])
+    // Своя колонка: не последняя карточка уезжает в конец — это перенос.
+    await drag(page, 401, card(page, 1), 0.9)
+    assert.deepEqual((await drops(page))[2], { id: 401, column: 'work', place: 'end', seen: 'первая' })
+    assert.deepEqual(await ids(page, 'work'), [402, 403, 404, 405, 1, 401])
+  }))
+
+  it('place «none»: колонка по дате, свёрнутая полоса и без права расставлять', () => open(async (page) => {
+    await drag(page, 7, card(page, 110))
+    await lift(page, 8)
+    await over(page, column(page, 'folded'))
+    assert.equal(await column(page, 'folded').evaluate((el) => el.classList.contains('is-over')), true)
+    assert.equal(await column(page, 'folded').locator('.sh-board__slot').count(), 0)
+    await release(page)
+    await flag(page, 'canPlace', false)
+    await drag(page, 9, card(page, 403), 0.2)
+    await drag(page, 10, body(page, 'empty'))
+    assert.deepEqual(await drops(page), [
+      { id: 7, column: 'date', place: 'none', seen: 'первая' },
+      { id: 8, column: 'folded', place: 'none', seen: 'первая' },
+      { id: 9, column: 'work', place: 'none', seen: 'первая' },
+      { id: 10, column: 'empty', place: 'none', seen: 'первая' },
+    ])
+    assert.equal(await count(page, 'folded'), '4')
+  }))
+
+  it('бросок, который ничего не меняет, не сообщается', () => open(async (page) => {
+    const before = await ids(page, 'queue')
+    await drag(page, 3, card(page, 4), 0.2) // на прежнее место
+    await drag(page, 3, card(page, 2), 0.8) // в промежуток над собой
+    await drag(page, 405, card(page, 404), 0.9) // последняя — в конец своей колонки
+    await drag(page, 103, card(page, 110)) // по дате в своей колонке
+    await drag(page, 3, column(page, 'locked')) // колонка не принимает
+    await drag(page, 3, page.locator('[data-demo="head"]')) // мимо доски
+    await flag(page, 'canPlace', false)
+    await drag(page, 3, card(page, 10), 0.2) // без права расставлять в своей колонке
+    assert.deepEqual(await drops(page), [])
+    assert.deepEqual(await ids(page, 'queue'), before)
+    assert.equal(await count(page, 'locked'), '3')
+    // Пока несли к полосе, карточку уже перенесли туда же.
+    await flag(page, 'canPlace', true)
+    await lift(page, 3)
+    await page.evaluate(() => window.__boardDemo.move(3, 'folded'))
+    await over(page, column(page, 'folded'))
+    await release(page)
+    assert.deepEqual(await drops(page), [])
+    assert.equal(await count(page, 'folded'), '4')
+  }))
+
+  it('seen — то, что было на начало переноса, хотя карточка за это время изменилась', () => open(async (page) => {
+    await lift(page, 3)
+    await page.evaluate(() => window.__boardDemo.change(3, { mark: 'вторая', title: 'Карточка изменена' }))
+    await over(page, body(page, 'empty'))
+    await release(page)
+    assert.deepEqual(await drops(page), [{ id: 3, column: 'empty', place: 'end', seen: 'первая' }])
+    await drag(page, 3, body(page, 'work'))
+    assert.equal((await drops(page))[1].seen, 'вторая')
+  }))
+
+  it('под последней показанной в своей колонке — перед первой скрытой, а не в конец', () => open(async (page) => {
+    await drag(page, 3, card(page, 20), 0.9)
+    assert.deepEqual(await drops(page), [{ id: 3, column: 'queue', place: { before: 21 }, seen: 'первая' }])
+    const now = await ids(page, 'queue')
+    assert.equal(now.length, 20)
+    assert.equal(now[19], 3)
+    assert.equal((await more(page, 'queue').textContent()).trim(), 'Показать ещё 20 · осталось 25')
+  }))
+
+  it('из другой колонки под последнюю показанную: перед первой скрытой, колонка показывает на одну больше', () => open(async (page) => {
+    await drag(page, 402, card(page, 5), 0.2)
+    assert.equal((await ids(page, 'queue')).length, 20, 'между показанными — по-прежнему двадцать')
+    const last = (await ids(page, 'queue'))[19]
+    assert.equal(last, 19)
+    await drag(page, 401, card(page, last), 0.9)
+    assert.deepEqual((await drops(page))[1], { id: 401, column: 'queue', place: { before: 20 }, seen: 'первая' })
+    const now = await ids(page, 'queue')
+    assert.equal(now.length, 21)
+    assert.equal(now[20], 401)
+    assert.equal((await more(page, 'queue').textContent()).trim(), 'Показать ещё 20 · осталось 26')
+    await more(page, 'queue').click()
+    assert.deepEqual((await ids(page, 'queue')).slice(20, 22), [401, 20])
+  }))
+
+  it('взяли последнюю показанную — заглушка стоит в конце показанных', () => open(async (page) => {
+    await lift(page, 20)
+    assert.deepEqual((await layout(page, 'queue')).slice(-3), [19, 'slot', 'more'])
+    await over(page, page.locator('[data-demo="head"]'))
+    assert.deepEqual((await layout(page, 'queue')).slice(-3), [19, 'slot', 'more'], 'мимо доски — тоже на месте')
+    await release(page)
+    assert.deepEqual(await drops(page), [])
+    await drag(page, 20, card(page, 19), 0.9)
+    assert.deepEqual(await drops(page), [], 'под предпоследнюю — это прежнее место')
+  }))
+
+  it('колонка по дате: заглушка по дате; ниже показанных — последней, и число на кнопке растёт', () => open(async (page) => {
+    await lift(page, 2)
+    await over(page, card(page, 115))
+    assert.deepEqual((await layout(page, 'date')).slice(1, 6), [102, 103, 'slot', 104, 105])
+    await release(page)
+    assert.deepEqual((await ids(page, 'date')).slice(2, 5), [103, 2, 104])
+    assert.equal((await more(page, 'date').textContent()).trim(), 'Показать ещё 6 · осталось 6')
+    await lift(page, 3)
+    await over(page, card(page, 101), 0.2)
+    assert.deepEqual((await layout(page, 'date')).slice(-3), [119, 'slot', 'more'])
+    await release(page)
+    assert.deepEqual((await drops(page))[1], { id: 3, column: 'date', place: 'none', seen: 'первая' })
+    assert.equal((await ids(page, 'date')).length, 20)
+    assert.equal(await card(page, 3).count(), 0)
+    assert.equal((await more(page, 'date').textContent()).trim(), 'Показать ещё 7 · осталось 7')
+    assert.equal(await count(page, 'date'), '27')
+  }))
+
+  it('кнопки шапки: порядок, свои действия колонки; за них доску не тянут', () => open(async (page) => {
+    const sort = column(page, 'queue').locator('.sh-board__sort')
+    assert.equal(await sort.getAttribute('data-sort'), 'manual')
+    await sort.click()
+    assert.equal(await sort.getAttribute('data-sort'), 'newest')
+    assert.equal(await sort.getAttribute('aria-label'), 'Порядок: новые сверху. Нажмите — старые сверху')
+    assert.equal((await ids(page, 'queue'))[0], 2)
+    assert.equal(await column(page, 'folded').locator('.sh-board__sort').count(), 0, 'без sort — без кнопки')
+    await column(page, 'work').getByRole('button', { name: 'Добавить карточку' }).click()
+    assert.equal(await count(page, 'work'), '6')
+    await column(page, 'work').getByRole('button', { name: 'Убрать все карточки' }).click()
+    assert.equal(await count(page, 'work'), '0')
+    assert.equal(await column(page, 'work').getByRole('button', { name: 'Убрать все карточки' }).count(), 0)
+    assert.equal(await column(page, 'work').locator('.sh-board__empty').textContent(), 'Пусто')
+  }))
+
+  it('Escape отменяет перенос, и отпускание не открывает карточку; дрогнувшая рука — щелчок', () => open(async (page) => {
+    await lift(page, 3)
+    await over(page, card(page, 403), 0.2)
+    await page.keyboard.press('Escape')
+    assert.equal(await page.locator('.sh-board__ghost, .sh-board__slot, .sh-board__veil').count(), 0)
+    assert.equal(await board(page).evaluate((el) => el.classList.contains('is-dragging')), false)
+    await release(page)
+    assert.deepEqual(await drops(page), [])
+    assert.deepEqual(await page.evaluate(() => window.__opened), [])
+    // Вернулись на ту же карточку и отпустили: для браузера это щелчок по ней, доска его гасит.
+    const home = await title(page, 3).boundingBox()
+    await lift(page, 3)
+    await over(page, card(page, 403), 0.2)
+    await page.keyboard.press('Escape')
+    await page.mouse.move(home.x + 30, home.y + 8, { steps: 3 })
+    await release(page)
+    assert.deepEqual(await page.evaluate(() => window.__opened), [], 'после Escape щелчка нет')
+    const box = await title(page, 5).boundingBox()
+    await page.mouse.move(box.x + 30, box.y + 8)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 33, box.y + 10)
+    assert.equal(await page.locator('.sh-board__ghost').count(), 0, 'меньше порога')
+    await release(page)
+    assert.deepEqual(await page.evaluate(() => window.__opened), [5])
+    await drag(page, 6, card(page, 8), 0.2)
+    assert.deepEqual(await page.evaluate(() => window.__opened), [5], 'после переноса щелчка нет')
+  }))
+
+  it('копия едет за указателем и видна, заглушка — ростом с карточку; за ссылку тащат, за «⋮» и поле — нет', () => open(async (page) => {
+    const height = (await card(page, 1).boundingBox()).height
+    await card(page, 1).locator('a').hover()
+    await page.mouse.down()
+    const at = await card(page, 1).locator('a').boundingBox()
+    await page.mouse.move(at.x + 200, at.y + 100, { steps: 4 })
+    await frames(page)
+    const ghost = page.locator('.sh-board__ghost')
+    const first = await ghost.boundingBox()
+    assert.equal(await ghost.getAttribute('aria-hidden'), 'true')
+    assert.equal(await ghost.locator('.demo-card').evaluate((el) => getComputedStyle(el).contentVisibility), 'visible')
+    await page.mouse.move(at.x + 300, at.y + 100, { steps: 4 })
+    await frames(page)
+    assert.ok((await ghost.boundingBox()).x - first.x > 90)
+    assert.ok(Math.abs((await page.locator('.sh-board__slot').boundingBox()).height - height) < 1)
+    await page.keyboard.press('Escape')
+    await release(page)
+    for (const control of ['.demo-card__more', 'input']) {
+      const box = await card(page, 2).locator(control).boundingBox()
+      await page.mouse.move(box.x + 3, box.y + 3)
+      await page.mouse.down()
+      await page.mouse.move(box.x + 300, box.y + 200, { steps: 4 })
+      await frames(page)
+      assert.equal(await page.locator('.sh-board__ghost, .sh-board__veil').count(), 0, control)
+      await release(page)
+      await page.keyboard.press('Escape')
+    }
+  }))
+
+  it('без права переносить карточка не двигается: за неё тянут доску', () => open(async (page) => {
+    await flag(page, 'canMove', false)
+    const box = await title(page, 3).boundingBox()
+    await page.mouse.move(box.x + 100, box.y + 8)
+    await page.mouse.down()
+    await page.mouse.move(box.x - 100, box.y + 8, { steps: 5 })
+    assert.equal(await page.locator('.sh-board__ghost').count(), 0)
+    assert.ok(await board(page).evaluate((el) => el.scrollLeft) > 150)
+    await release(page)
+    assert.deepEqual(await page.evaluate(() => window.__opened), [])
+    assert.deepEqual(await drops(page), [])
+  }, { viewport: { width: 900, height: 900 } }))
+
+  it('пока перенос пишется, новый не начинается, указатель — «ждите», карточки не перерисованы', () => open(async (page) => {
+    await page.evaluate(() => { window.__renders.cards = [] })
+    await flag(page, 'waiting', true)
+    await frames(page)
+    assert.deepEqual(await page.evaluate(() => window.__renders.cards), [])
+    assert.equal(await board(page).getAttribute('aria-busy'), 'true')
+    assert.equal(await card(page, 1).evaluate((el) => getComputedStyle(el).cursor), 'progress')
+    const box = await title(page, 3).boundingBox()
+    await page.mouse.move(box.x + 30, box.y + 8)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 400, box.y + 100, { steps: 5 })
+    await frames(page)
+    assert.equal(await page.locator('.sh-board__ghost, .sh-board__veil').count(), 0)
+    await release(page)
+    assert.deepEqual(await drops(page), [])
+    await flag(page, 'waiting', false)
+    assert.equal(await card(page, 1).evaluate((el) => getComputedStyle(el).cursor), 'grab')
+    await drag(page, 3, body(page, 'empty'))
+    assert.equal((await drops(page)).length, 1)
+  }, { renders: true }))
+
+  it('без права расставлять: в другой колонке заглушка наверху, в своей её нет', () => open(async (page) => {
+    await flag(page, 'canPlace', false)
+    await lift(page, 3)
+    await over(page, card(page, 404), 0.8)
+    assert.deepEqual((await layout(page, 'work')).slice(0, 2), ['slot', 401])
+    await over(page, card(page, 10))
+    assert.equal(await column(page, 'queue').locator('.sh-board__slot').count(), 0)
+    await page.keyboard.press('Escape')
+    await release(page)
+  }))
+
+  it('сворачивание: полоса вместо колонки, фокус — на парной кнопке, мышью и клавиатурой', () => open(async (page) => {
+    const expand = column(page, 'folded').locator('.sh-board__expand')
+    assert.equal(await expand.getAttribute('aria-label'), 'Развернуть «Свёрнутая», записей: 3')
+    assert.equal(await column(page, 'folded').locator('.sh-board__item').count(), 0)
+    assert.equal((await column(page, 'folded').boundingBox()).width, 36)
+    await expand.click()
+    assert.equal(await focused(page), 'Свернуть колонку «Свёрнутая»')
+    assert.deepEqual(await ids(page, 'folded'), [201, 202, 203])
+    await page.keyboard.press('Enter')
+    assert.equal(await focused(page), 'Развернуть «Свёрнутая», записей: 3')
+    await page.keyboard.press('Enter')
+    assert.equal(await focused(page), 'Свернуть колонку «Свёрнутая»')
+    assert.equal(await column(page, 'queue').locator('.sh-board__collapse').count(), 0, 'без collapsible не сворачивается')
+  }))
+
+  it('доску тянут за пустое место, шапку колонки и внешнюю область, но не за кнопки и поля', () => open(async (page) => {
+    const left = () => board(page).evaluate((el) => el.scrollLeft)
+    const pull = async (target, dx) => {
+      const box = await target.boundingBox()
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(box.x + box.width / 2 + dx, box.y + box.height / 2, { steps: 5 })
+      await release(page)
+    }
+    await pull(column(page, 'date').locator('.sh-board__title'), -200)
+    assert.equal(await left(), 200)
+    await pull(page.locator('[data-demo="head"] strong'), 120)
+    assert.equal(await left(), 80, 'за шапку страницы')
+    await pull(page.locator('[data-demo="boardKey"]'), -120)
+    assert.equal(await left(), 80, 'за кнопку не тянут')
+    await pull(column(page, 'date').locator('.sh-board__count').first(), -100)
+    assert.equal(await left(), 180)
+    assert.deepEqual(await drops(page), [])
+  }, { viewport: { width: 900, height: 900 } }))
+
+  it('у края окна доска и колонка едут сами', () => open(async (page) => {
+    await lift(page, 1)
+    const edge = await body(page, 'queue').boundingBox()
+    const frame = await board(page).boundingBox()
+    await page.mouse.move(edge.x + 100, edge.y + edge.height - 5, { steps: 3 })
+    await page.waitForFunction(() => document.querySelector('[data-column="queue"] .sh-board__body').scrollTop > 100)
+    await page.mouse.move(frame.x + frame.width - 5, edge.y + 100, { steps: 3 })
+    await page.waitForFunction(() => document.querySelector('.sh-board').scrollLeft > 100)
+    await page.keyboard.press('Escape')
+    await release(page)
+  }, { viewport: { width: 900, height: 800 } }))
+
+  it('положение прокрутки: уход с доски, другой набор, обновление страницы', () => open(async (page) => {
+    const left = () => board(page).evaluate((el) => el.scrollLeft)
+    const scroll = (x) => board(page).evaluate((el, value) => { el.scrollLeft = value }, x)
+    await scroll(300)
+    await page.waitForFunction(() => sessionStorage.getItem('stand:board:a') === '300')
+    await flag(page, 'mounted', false)
+    await flag(page, 'mounted', true)
+    assert.equal(await left(), 300)
+    await page.locator('[data-demo="boardKey"]').click()
+    assert.equal(await left(), 0, 'у другого набора своё')
+    await page.locator('[data-demo="boardKey"]').click()
+    assert.equal(await left(), 300)
+    // Прокрутили и сразу обновили страницу — отложенная запись не теряется.
+    await Promise.all([
+      page.waitForEvent('load'),
+      board(page).evaluate((el) => {
+        el.addEventListener('scroll', () => window.location.reload(), { once: true })
+        el.scrollLeft = 180
+      }),
+    ])
+    await ready(page)
+    assert.equal(await left(), 180)
+  }, { viewport: { width: 900, height: 900 } }))
+
+  it('меню: якорь — кнопка «⋮»; после переноса, отказа и удаления фокус идёт за карточкой или на доску', () => open(async (page) => {
+    await card(page, 1).locator('.demo-card__more').focus()
+    await page.keyboard.press('Enter')
+    assert.equal(await page.locator('.demo-menu').getAttribute('data-anchor'), 'Действия: Карточка 1')
+    await page.getByRole('menuitem', { name: 'В «работу»', exact: true }).press('Enter')
+    await frames(page)
+    assert.equal(await focused(page), 'название 1')
+    assert.equal((await ids(page, 'work'))[0], 1, 'из меню — наверх')
+    await menu(page, 2, 'Перенос с отказом')
+    assert.equal(await focused(page), 'название 2')
+    await page.waitForFunction(() => document.querySelector('[data-column="queue"] [data-card="2"]'))
+    await frames(page)
+    assert.equal(await focused(page), 'название 2', 'карточка вернулась — фокус с ней')
+    await menu(page, 3, 'В свёрнутую')
+    assert.equal(await focused(page), 'доска')
+    await menu(page, 4, 'Удалить')
+    assert.equal(await focused(page), 'доска')
+    await menu(page, 401, 'В конец очереди')
+    assert.equal(await focused(page), 'доска', 'встала ниже показанных')
+    await page.evaluate(() => window.__boardDemo.move(401, 'work'))
+    await frames(page)
+    assert.equal(await focused(page), 'название 401', 'появилась снова')
+  }))
+
+  it('человек ушёл сам — доска фокус больше не забирает; карточка пропала — меню закрыто', () => open(async (page) => {
+    await menu(page, 1, 'В «работу»')
+    await page.locator('[data-demo="head"] strong').click()
+    await page.evaluate(() => window.__boardDemo.move(1, 'empty'))
+    await frames(page)
+    assert.equal(await focused(page), 'страница', 'щелчок мимо')
+    await menu(page, 2, 'В «работу»')
+    await page.locator('[data-demo="boardKey"]').focus()
+    await page.evaluate(() => window.__boardDemo.move(5, 'empty'))
+    await frames(page)
+    await page.evaluate(() => { document.activeElement.blur(); window.__boardDemo.move(2, 'empty') })
+    await frames(page)
+    assert.equal(await focused(page), 'страница', 'ушёл с клавиатуры')
+    await card(page, 6).locator('.demo-card__more').click()
+    await page.locator('.demo-menu').waitFor()
+    await page.evaluate(() => window.__boardDemo.remove(6))
+    await page.locator('.demo-menu').waitFor({ state: 'detached' })
+    // Нажатие в меню доску не тянет: меню живёт вне доски.
+    await card(page, 7).locator('.demo-card__more').click()
+    const box = await page.locator('.demo-menu p').boundingBox()
+    await page.mouse.move(box.x + 5, box.y + 5)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 100, box.y + 5, { steps: 4 })
+    assert.equal(await page.locator('.sh-board__veil').count(), 0)
+    await release(page)
+  }))
+
+  it('окно поверх доски: фокус доска не берёт, после закрытия — отдаёт карточке', () => open(async (page) => {
+    await menu(page, 1, 'В «работу» с окном')
+    assert.equal(await focused(page), 'страница')
+    await page.locator('[data-demo="window-move"]').click()
+    await frames(page)
+    assert.equal(await focused(page), 'window-move', 'фокус остаётся в окне')
+    await page.locator('[data-demo="window-close"]').click()
+    await frames(page)
+    assert.equal(await focused(page), 'название 1')
+  }))
+
+  it('обращения страницы: focusCard и isDragging', () => open(async (page) => {
+    const focusCard = (id) => page.evaluate((value) => window.__boardDemo.board().focusCard(value), id)
+    await focusCard(7)
+    assert.equal(await focused(page), 'название 7')
+    await focusCard(30)
+    assert.equal(await focused(page), 'доска', 'не показана')
+    await focusCard(7)
+    await focusCard(201)
+    assert.equal(await focused(page), 'доска', 'в свёрнутой')
+    const dragging = () => page.evaluate(() => window.__boardDemo.board().isDragging())
+    assert.equal(await dragging(), false)
+    await lift(page, 3)
+    assert.equal(await dragging(), true)
+    await page.keyboard.press('Escape')
+    assert.equal(await dragging(), false)
+    await release(page)
+  }))
+
+  it('пока карточку несут, ни одна карточка не перерисовывается; изменилась одна — только её колонка', () => open(async (page) => {
+    const reset = () => page.evaluate(() => { window.__renders.cards = []; window.__renders.columns = [] })
+    const renders = () => page.evaluate(() => window.__renders)
+    await lift(page, 1)
+    await reset()
+    for (const target of [card(page, 8), card(page, 105), column(page, 'folded'), column(page, 'locked'), card(page, 403)]) await over(page, target)
+    const carried = await renders()
+    assert.deepEqual(carried.cards, [], 'пока несут')
+    assert.ok(carried.columns.includes('work') && carried.columns.includes('date'), 'заглушка ходила по колонкам')
+    assert.ok(!carried.columns.includes('locked'), `лишняя колонка: ${carried.columns}`)
+    await release(page)
+    // Перенесённая и та, что показалась на освободившемся месте в прежней колонке.
+    assert.deepEqual((await renders()).cards.sort((a, b) => a - b), [1, 21], 'после броска')
+    await reset()
+    await page.evaluate(() => window.__boardDemo.change(402, { title: 'Иное название' }))
+    await frames(page)
+    assert.deepEqual(await renders(), { cards: [402], columns: ['work'] })
+    await reset()
+    await flag(page, 'caption', true)
+    await frames(page)
+    assert.equal(new Set((await renders()).cards).size, await page.locator('.sh-board__item').count(), 'rev перерисовывает все')
+    assert.match(await title(page, 402).textContent(), /новая подпись/)
+  }, { renders: true }))
+
+  const widths = (page) => page.locator('.sh-board__column').evaluateAll((list) => list.map((el) => Math.round(el.getBoundingClientRect().width)))
+
+  it('ширина колонок: постоянная 19rem на 1366 и 1920, от содержимого не зависит', async () => {
+    for (const width of [1366, 1920]) {
+      await open(async (page) => {
+        const expected = [304, 304, 36, 304, 304, 304]
+        assert.deepEqual(await widths(page), expected, `${width}`)
+        await more(page, 'queue').click()
+        await page.evaluate(() => window.__boardDemo.change(1, { title: 'слитно'.repeat(40) }))
+        await frames(page)
+        assert.deepEqual(await widths(page), expected, `${width}: после «Показать ещё» и длинного слова`)
+        const head = column(page, 'work').locator('.sh-board__title')
+        assert.equal(await head.evaluate((el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow), 'ellipsis')
+        assert.match(await head.getAttribute('title'), /в одну строку$/)
+      }, { viewport: { width, height: 900 } })
+    }
+  })
+
+  it('ширина колонок: общий ряд делят между 16rem и 30rem', async () => {
+    for (const [width, each] of [[1366, 256], [1920, null], [2560, 480]]) {
+      await open(async (page) => {
+        await flag(page, 'shared', true)
+        const list = await widths(page)
+        assert.equal(list[2], 36)
+        const open5 = list.filter((_, i) => i !== 2)
+        const inner = await board(page).evaluate((el) => el.clientWidth - parseFloat(getComputedStyle(el).paddingLeft) - parseFloat(getComputedStyle(el).paddingRight))
+        const want = each ?? Math.round((inner - 36 - 5 * 8) / 5)
+        if (each === null) assert.ok(want > 256 && want < 480, `между границами: ${want}`)
+        for (const value of open5) assert.ok(Math.abs(value - want) <= 1, `${width}: ${list}, ждали ${want}`)
+      }, { viewport: { width, height: 900 } })
+    }
+  })
+
+  it('fill: доска на всю высоту рамки; без него колонки не выше окна', () => open(async (page) => {
+    const height = (sel) => page.locator(sel).evaluate((el) => Math.round(el.getBoundingClientRect().height))
+    // Окно низкое нарочно: без fill колонка ограничена им, а рамка выше этого предела.
+    assert.equal(await height('[data-column="queue"]'), 700 - 15 * 16)
+    await flag(page, 'fill', true)
+    assert.equal(await height('.sh-board'), 640)
+    const inner = await board(page).evaluate((el) => el.clientHeight - parseFloat(getComputedStyle(el).paddingTop) - parseFloat(getComputedStyle(el).paddingBottom))
+    for (const key of ['queue', 'empty', 'folded']) assert.ok(Math.abs(await height(`[data-column="${key}"]`) - inner) <= 1, key)
+  }, { viewport: { width: 1366, height: 700 } }))
+
+  it('телефон 390px: колонка в 85 % экрана с прилипанием, страница не шире окна в обеих темах, касание открывает', () => open(async (page) => {
+    const info = () => page.evaluate(() => {
+      const el = document.querySelector('.sh-board')
+      const columns = [...el.children].filter((c) => c.classList.contains('sh-board__column'))
+      return {
+        widths: columns.map((c) => c.getBoundingClientRect().width),
+        snap: getComputedStyle(el).scrollSnapType,
+        align: getComputedStyle(columns[0]).scrollSnapAlign,
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+        more: document.querySelector('.sh-board__more').getBoundingClientRect().height,
+        bg: getComputedStyle(columns[0]).backgroundColor,
+        scrolls: el.scrollWidth > el.clientWidth,
+      }
+    })
+    const seen = {}
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme)
+      const now = await info()
+      seen[theme] = now.bg
+      now.widths.forEach((w, i) => assert.ok(Math.abs(w - (i === 2 ? 36 : 390 * 0.85)) < 1, `${theme}: колонка ${i} — ${w}`))
+      assert.equal(now.snap, 'x mandatory')
+      assert.equal(now.align, 'start')
+      assert.ok(now.overflow <= 0, `${theme}: страница шире окна на ${now.overflow}`)
+      assert.ok(now.scrolls)
+      assert.ok(now.more >= 40, `кнопка ${now.more}`)
+    }
+    assert.notEqual(seen.light, seen.dark)
+    await title(page, 1).tap()
+    assert.deepEqual(await page.evaluate(() => window.__opened), [1])
+  }, { viewport: { width: 390, height: 844 }, mobile: true }))
+})
