@@ -18,8 +18,10 @@ export function dropPlace({ dropped, from, fromIds, targetIds, draggedId, limit,
   if (dropped.collapsed || byDate || !canPlace) return moved ? { place: 'none' } : null
   const beforeId = dropped.beforeId ?? firstHidden(targetIds, draggedId, limit)
   if (!moved && beforeId === nextOf(fromIds, draggedId)) return null
-  // Пришла из другой колонки под последнюю показанную — без этого брошенная карточка пропала бы с глаз.
-  return { beforeId, reveal: moved && dropped.beforeId === null && beforeId !== null }
+  // Пришла из другой колонки под последнюю показанную, а порция там уже полная — без этого брошенная карточка пропала бы
+  // с глаз: и когда она встаёт перед первой скрытой, и в конце колонки ровно из limit карточек.
+  const full = targetIds.filter((id) => id !== draggedId).length >= limit
+  return { beforeId, reveal: moved && dropped.beforeId === null && full }
 }
 
 // Где заглушка в колонке, пока карточку несут. undefined — заглушки нет, null — в конце показанных, иначе перед этой карточкой.
