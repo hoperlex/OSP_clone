@@ -68,12 +68,26 @@ function DemoMenu({ item, anchor, onClose, followItem, onMove, onRemove, onRejec
     ref.current.querySelector('button').focus({ preventScroll: true })
     const onDown = (e) => { if (!ref.current.contains(e.target)) onClose() }
     const onKey = (e) => { if (e.key === 'Escape') { onClose(); anchor.focus({ preventScroll: true }) } }
+    // Фокус забрало окно поверх страницы — меню закрывается и на «⋮» его не возвращает.
+    // Меню уже убрано со страницы (фокус переносит сама доска) — закрывать нечего.
+    const onFocus = (e) => { if (ref.current && !ref.current.contains(e.target) && e.target.closest('[aria-modal="true"]')) onClose() }
     document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)
-    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
+    document.addEventListener('focusin', onFocus)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('focusin', onFocus)
+    }
   }, [anchor, onClose])
+  // Как у настоящего меню: к моменту действия фокус уже снова на «⋮».
   // follow — действие переносит или убирает карточку: фокус должен пойти за ней.
-  const act = (run, follow) => () => { if (follow) followItem(); onClose(); run(item.id) }
+  const act = (run, follow) => () => {
+    onClose()
+    anchor.focus({ preventScroll: true })
+    if (follow) followItem()
+    run(item.id)
+  }
   return createPortal(
     <div
       ref={ref} className="demo-menu" role="menu" aria-label={`Действия: ${item.title}`} data-anchor={anchor.getAttribute('aria-label')}
@@ -84,6 +98,8 @@ function DemoMenu({ item, anchor, onClose, followItem, onMove, onRemove, onRejec
       <button type="button" role="menuitem" onClick={act((id) => onMove(id, 'queue', 'end'), true)}>В конец очереди</button>
       <button type="button" role="menuitem" onClick={act((id) => onMove(id, 'folded'), true)}>В свёрнутую</button>
       <button type="button" role="menuitem" onClick={act(onRemove, true)}>Удалить</button>
+      {/* Действие ушло на запись: данные сменит тест, позже. */}
+      <button type="button" role="menuitem" onClick={act(() => {}, true)}>Запрос в пути</button>
       <button type="button" role="menuitem" onClick={act(onReject, true)}>Перенос с отказом</button>
       <button type="button" role="menuitem" onClick={act((id) => { onMove(id, 'work'); onWindow(id) }, true)}>В «работу» с окном</button>
       <button type="button" role="menuitem" onClick={act(onWindow, false)}>Открыть окно</button>
@@ -99,6 +115,7 @@ const FLAGS = [
   ['fill', 'на всю высоту', false],
   ['shared', 'колонки делят ряд', false],
   ['caption', 'подписи карточек другие', false],
+  ['noTitle', 'название не помечено', false],
   ['mounted', 'доска на странице', true],
 ]
 const STYLES = `
@@ -123,6 +140,7 @@ export default function BoardDemo() {
   const [flags, setFlags] = useState(() => Object.fromEntries(FLAGS.map(([key, , on]) => [key, on])))
   const [boardKey, setBoardKey] = useState('a')
   const [windowFor, setWindowFor] = useState(null)
+  const [notice, setNotice] = useState(false) // окно всей страницы: доска о нём не знает (covered не задаётся)
   const [log, setLog] = useState([])
   const ref = useRef(null)
   if (!window.__drops) { window.__drops = []; window.__opened = [] }
@@ -133,6 +151,7 @@ export default function BoardDemo() {
       board: () => ref.current,
       lanes: () => lanes,
       flag,
+      notice: setNotice,
       boardKey: setBoardKey,
       move: (id, column, place = 'none') => setLanes((prev) => moved(prev, id, column, place)),
       remove: (id) => setLanes((prev) => withoutItem(prev, id)),
@@ -149,7 +168,7 @@ export default function BoardDemo() {
       label: lane.label,
       color: lane.color,
       items: sortedLane(lanes[lane.key], mode),
-      rev: flags.caption ? 'другие' : '',
+      rev: `${flags.caption ? 'другие' : ''}${flags.noTitle ? ' без названия' : ''}`,
       droppable: lane.droppable,
       collapsible: lane.collapsible,
       collapsed: !!collapsed[lane.key],
@@ -199,7 +218,7 @@ export default function BoardDemo() {
             columns={columns}
             getId={(item) => item.id}
             renderCard={(item, { openMenu, titleProps }) => (
-              <DemoCard item={item} caption={flags.caption ? ' (новая подпись)' : ''} openMenu={openMenu} titleProps={titleProps} />
+              <DemoCard item={item} caption={flags.caption ? ' (новая подпись)' : ''} openMenu={openMenu} titleProps={flags.noTitle ? {} : titleProps} />
             )}
             renderMenu={(props) => (
               <DemoMenu {...props} onMove={move} onReject={reject} onWindow={setWindowFor}
@@ -229,6 +248,11 @@ export default function BoardDemo() {
         <div className="demo-window" role="dialog" aria-modal="true" aria-label="Окно стенда">
           <button type="button" data-demo="window-move" onClick={() => move(windowFor, 'work')}>Перенести карточку</button>
           <button type="button" data-demo="window-close" onClick={() => setWindowFor(null)}>Закрыть окно</button>
+        </div>
+      )}
+      {notice && (
+        <div className="demo-window" role="dialog" aria-modal="true" aria-label="Оповещение">
+          <button type="button" data-demo="notice-close" autoFocus onClick={() => setNotice(false)}>Закрыть оповещение</button>
         </div>
       )}
     </section>

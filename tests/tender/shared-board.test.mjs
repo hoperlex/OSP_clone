@@ -488,6 +488,63 @@ describe('Доска src/shared/ui/board на стенде /__shared-ui', { skip
     assert.equal(await focused(page), 'название 401', 'появилась снова')
   }))
 
+  // Меню возвращает фокус на «⋮» ещё до действия, а данные приходят после ответа записи.
+  const sent = async (page, id) => {
+    await menu(page, id, 'Запрос в пути')
+    assert.equal(await focused(page), `Действия: Карточка ${id}`, 'фокус на «⋮»')
+  }
+  const change = async (page, name, ...args) => {
+    await page.evaluate(([method, list]) => window.__boardDemo[method](...list), [name, args])
+    await frames(page)
+  }
+
+  it('фокус на «⋮» в момент действия, перенос приходит позже — фокус идёт за карточкой', () => open(async (page) => {
+    await sent(page, 1)
+    await change(page, 'move', 1, 'work')
+    assert.equal(await focused(page), 'название 1')
+  }))
+
+  it('фокус на «⋮» в момент действия, удаление приходит позже — фокус на доску', () => open(async (page) => {
+    await sent(page, 1)
+    await change(page, 'remove', 1)
+    assert.equal(await focused(page), 'доска')
+  }))
+
+  it('название не помечено: фокус внутри той же карточки — всё равно не уход', () => open(async (page) => {
+    await flag(page, 'noTitle', true)
+    await sent(page, 2)
+    // Данные перечитались, а карточка на месте: фокус остаётся внутри неё или уходит на доску, но за ней следят.
+    await change(page, 'change', 3, { title: 'Другое название' })
+    await change(page, 'remove', 2)
+    assert.equal(await focused(page), 'доска')
+  }))
+
+  it('фокус на другой карточке — уход: доска его не забирает', () => open(async (page) => {
+    await sent(page, 3)
+    await card(page, 4).locator('.demo-card__more').focus()
+    await change(page, 'change', 10, { title: 'Другое название' })
+    await change(page, 'move', 3, 'work')
+    assert.equal(await focused(page), 'Действия: Карточка 4')
+  }))
+
+  it('фокус забрало окно поверх страницы: доска его не отнимает', () => open(async (page) => {
+    // Открытое меню закрывается само и фокус на «⋮» не возвращает.
+    await card(page, 6).locator('.demo-card__more').click()
+    await page.locator('.demo-menu').waitFor()
+    await change(page, 'notice', true)
+    await page.locator('.demo-menu').waitFor({ state: 'detached' })
+    assert.equal(await focused(page), 'notice-close')
+    await change(page, 'move', 6, 'work')
+    assert.equal(await focused(page), 'notice-close')
+    await page.locator('[data-demo="notice-close"]').click()
+    // Окно открылось, пока перенос в пути, и фокус в нём ни на чём не стоит.
+    await sent(page, 5)
+    await change(page, 'notice', true)
+    await page.evaluate(() => document.activeElement.blur())
+    await change(page, 'move', 5, 'work')
+    assert.equal(await focused(page), 'страница')
+  }))
+
   it('человек ушёл сам — доска фокус больше не забирает; карточка пропала — меню закрыто', () => open(async (page) => {
     await menu(page, 1, 'В «работу»')
     await page.locator('[data-demo="head"] strong').click()

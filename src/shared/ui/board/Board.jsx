@@ -13,6 +13,8 @@ const CONTROLS = 'button:not([data-board-title]), input, select, textarea, label
 const OUTSIDE_CONTROLS = 'button, a, input, select, textarea, label, .fdrop, [role="menu"], [role="listbox"], [role="dialog"], [data-popup], [data-board-nodrag]'
 
 const sameItems = (a, b) => a.length === b.length && a.every((item, i) => item === b[i])
+// Окно поверх страницы, в котором доска не лежит.
+const modalOver = (box) => [...document.querySelectorAll('[aria-modal="true"]')].some((modal) => !modal.contains(box))
 
 function Board({
   columns, getId, renderCard, renderMenu, boardKey = '', pageSize, canMove = false, canPlace = true, waiting = false,
@@ -94,9 +96,10 @@ function Board({
   const closeMenu = useCallback(() => setMenu(null), [])
   const followItem = useCallback((id) => { followed.current = String(id) }, [])
 
-  const titleOf = useCallback((id) => boardRef.current?.querySelector(
-    `:scope > .sh-board__column > .sh-board__body > .sh-board__item[data-item="${CSS.escape(id)}"] [data-board-title]`,
+  const itemOf = useCallback((id) => boardRef.current?.querySelector(
+    `:scope > .sh-board__column > .sh-board__body > .sh-board__item[data-item="${CSS.escape(id)}"]`,
   ), [])
+  const titleOf = useCallback((id) => itemOf(id)?.querySelector('[data-board-title]'), [itemOf])
 
   const endGesture = useCallback(() => { stopGesture.current = null }, [])
 
@@ -181,11 +184,12 @@ function Board({
     const box = boardRef.current
     const active = document.activeElement
     const title = titleOf(id)
-    // Фокус внутри самой карточки (на «⋮») — ждём: переедет она, и фокус вернётся на название.
-    if (title && title.closest('.sh-board__item').contains(active)) return
+    // Фокус внутри самой карточки (на «⋮») — не уход: переедет она, и фокус вернётся на название.
+    if (itemOf(id)?.contains(active)) return
     const target = title?.offsetParent ? title : box
     if (active && active !== document.body && active !== box && active !== target) followed.current = null
-    else if (active !== target) target.focus({ preventScroll: true })
+    // Поверх страницы открыто окно — фокус его, даже пока он ни на чём не стоит.
+    else if (active !== target && !modalOver(box)) target.focus({ preventScroll: true })
   })
 
   // Положение доски переживает уход с неё и обновление страницы.
