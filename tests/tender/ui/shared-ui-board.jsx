@@ -45,9 +45,10 @@ function moved(lanes, id, column, place) {
   return { ...next, [column]: lane }
 }
 
+// id и data-id — метки, по которым настоящая страница ищет свою карточку.
 function DemoCard({ item, caption, openMenu, titleProps }) {
   return (
-    <article className="demo-card" data-card={item.id} onClick={() => window.__opened.push(item.id)}>
+    <article className="demo-card" id={`demo-card-${item.id}`} data-id={item.id} data-card={item.id} onClick={() => window.__opened.push(item.id)}>
       <div className="demo-card__main">
         <button type="button" className="demo-card__title" {...titleProps}>{item.title}{caption}</button>
         <button

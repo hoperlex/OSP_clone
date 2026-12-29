@@ -177,6 +177,11 @@ export function dragCard(e, { box, card, draggedId, onStart, onTarget, onDrop, o
     box.style.setProperty('--sh-board-slot-h', `${rect.height}px`)
     ghost = card.cloneNode(true)
     ghost.classList.add('sh-board__ghost')
+    // Страница ищет карточку по её меткам — у копии и всего внутри неё их нет.
+    for (const el of [ghost, ...ghost.querySelectorAll('[id], [data-id]')]) {
+      el.removeAttribute('id')
+      el.removeAttribute('data-id')
+    }
     ghost.removeAttribute('data-item')
     ghost.removeAttribute('data-movable')
     ghost.setAttribute('aria-hidden', 'true')

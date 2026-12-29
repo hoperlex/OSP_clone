@@ -319,6 +319,18 @@ describe('Доска src/shared/ui/board на стенде /__shared-ui', { skip
     assert.deepEqual(await page.evaluate(() => window.__opened), [5], 'после переноса щелчка нет')
   }))
 
+  it('копия без id и data-id: по меткам карточки страница находит одну', () => open(async (page) => {
+    const marked = () => page.evaluate(() => [document.querySelectorAll('[data-id="1"]').length, document.querySelectorAll('[id="demo-card-1"]').length])
+    assert.deepEqual(await marked(), [1, 1])
+    await lift(page, 1)
+    assert.match(await page.locator('.sh-board__ghost').textContent(), /Карточка 1/)
+    assert.deepEqual(await marked(), [1, 1])
+    assert.equal(await page.locator('.sh-board__ghost').evaluate((el) => [el, ...el.querySelectorAll('*')].filter((x) => x.id || x.hasAttribute('data-id')).length), 0)
+    await page.keyboard.press('Escape')
+    await release(page)
+    assert.deepEqual(await marked(), [1, 1])
+  }))
+
   it('копия едет за указателем и видна, заглушка — ростом с карточку; за ссылку тащат, за «⋮» и поле — нет', () => open(async (page) => {
     const height = (await card(page, 1).boundingBox()).height
     await card(page, 1).locator('a').hover()
