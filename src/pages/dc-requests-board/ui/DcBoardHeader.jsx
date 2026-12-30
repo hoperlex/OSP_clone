@@ -1,63 +1,36 @@
 import { useState } from 'react'
 import { Segmented } from '../../../shared/ui/segmented'
-import IconTile from '../../../components/IconTile'
+import RequestsHeader from '../../../components/requests/RequestsHeader'
 import { IconDcRequest } from '../../../components/icons/NavIcons'
-import { IconFilter, IconSearch } from '../../../components/icons/ToolbarIcons'
 import { BOARD_SETS } from '../model/board'
+import './dcBoardHeader.css'
 
-const VIEW_OPTIONS = [{ value: 'board', label: 'Доска' }, { value: 'list', label: 'Реестр' }]
-
-// «Доска | Реестр» — в шапке обоих видов.
-export function ViewSwitch({ view, onChange }) {
-  return <Segmented className="dc-views" label="Вид" options={VIEW_OPTIONS} value={view} onChange={onChange} />
-}
-
-// Шапка доски — две низкие строки, как у «Заявок на проверку ДП/ДС»; на телефоне фильтры и редкие кнопки — под «Фильтры».
+// Шапка доски «Заявок на ДС»: общая шапка списков заявок с «Колонками» и пояснением о переносе в строке фильтров. Кнопки
+// раздела (actions) на телефоне — под «Фильтрами».
 export default function DcBoardHeader({
   isPhone, view, onView, search, onSearch, actions, onAdd, filters, filtersOn, onReset,
   sets, setKey, onSet, moveNote, deleted,
 }) {
   const [open, setOpen] = useState(false)
   return (
-    <>
-      <div className="page-header dc-head">
-        <h2><IconTile tone="coral" className="page-icon-tile"><IconDcRequest /></IconTile>Заявка на ДС</h2>
-        <ViewSwitch view={view} onChange={onView} />
-        <div className="dc-search-wrap">
-          <IconSearch size={15} />
-          <input
-            type="search" className="dc-search" value={search} onChange={e => onSearch(e.target.value)}
-            placeholder={isPhone ? 'Поиск заявок' : 'Поиск: контрагент, № ДС, объект, работы…'}
-            aria-label="Поиск по номеру заявки, объекту, контрагенту, номеру ДС и описанию работ"
+    <RequestsHeader
+      isPhone={isPhone} tone="coral" icon={IconDcRequest} title="Заявка на ДС" view={view} onView={onView}
+      search={search} onSearch={onSearch}
+      searchHint="Поиск: контрагент, № ДС, объект, работы…"
+      searchLabel="Поиск по номеру заявки, объекту, контрагенту, номеру ДС и описанию работ"
+      modes={actions} modesClassName="dcb-modes" onAdd={onAdd} addLabel={isPhone ? '+ Заявка' : '+ Добавить заявку'}
+      filtersOpen={open} onToggleFilters={() => setOpen(o => !o)} filtersCount={filtersOn} filters={filters}
+      onReset={filtersOn > 0 ? onReset : null} toolbarClassName="dcb-toolbar"
+      lead={!deleted && (
+        <div className="dcb-by">
+          <span id="dcb-by-label">Колонки:</span>
+          <Segmented
+            size="sm" stretch={isPhone} labelledBy="dcb-by-label" value={setKey} onChange={onSet}
+            options={sets.map(key => ({ value: key, label: BOARD_SETS[key].label }))}
           />
         </div>
-        <div className="dc-header-actions">
-          {!isPhone && actions}
-          {isPhone && (
-            <button type="button" className={`dc-mode-toggle dc-filters-btn${open ? ' is-active' : ''}`} aria-expanded={open} onClick={() => setOpen(o => !o)}>
-              <IconFilter size={15} />Фильтры{filtersOn > 0 ? ` (${filtersOn})` : ''}
-            </button>
-          )}
-          {onAdd && <button type="button" className="btn-primary dc-new-btn" onClick={onAdd}>{isPhone ? '+ Заявка' : '+ Добавить заявку'}</button>}
-        </div>
-      </div>
-      {(!isPhone || open) && (
-        <div className="dc-toolbar dcb-toolbar">
-          {isPhone && <div className="dc-toolbar-modes dcb-modes">{actions}</div>}
-          {!deleted && (
-            <div className="dcb-by">
-              <span id="dcb-by-label">Колонки:</span>
-              <Segmented
-                size="sm" stretch={isPhone} labelledBy="dcb-by-label" value={setKey} onChange={onSet}
-                options={sets.map(key => ({ value: key, label: BOARD_SETS[key].label }))}
-              />
-            </div>
-          )}
-          {filters}
-          {filtersOn > 0 && <button type="button" className="dc-reset" onClick={onReset}>Сбросить</button>}
-          {!deleted && moveNote && <span className="dcb-note">{moveNote}</span>}
-        </div>
       )}
-    </>
+      note={!deleted && moveNote && <span className="dcb-note">{moveNote}</span>}
+    />
   )
 }

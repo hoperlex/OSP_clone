@@ -6,12 +6,11 @@ import DocCheckBoard from '../components/doccheck/DocCheckBoard'
 import DocCheckFormModal from '../components/doccheck/DocCheckFormModal'
 import DocCheckDetailModal from '../components/doccheck/DocCheckDetailModal'
 import Avatars from '../components/requests/Avatars'
+import RequestsHeader from '../components/requests/RequestsHeader'
 import DocCheckCardCounts from '../components/doccheck/DocCheckCardCounts'
 import DpRecipientsModal from '../components/dpRequests/DpRecipientsModal'
 import FilterDropdown from '../components/FilterDropdown'
-import IconTile from '../components/IconTile'
-import { Segmented } from '../shared/ui/segmented'
-import { IconFilter, IconObject, IconSearch, IconUser } from '../components/icons/ToolbarIcons'
+import { IconObject, IconUser } from '../components/icons/ToolbarIcons'
 import { IconArchive, IconCalendar, IconRestore, IconTrash } from '../components/icons/ActionIcons'
 import { IconDocCheck } from '../components/icons/NavIcons'
 import { fetchAllRows } from '../utils/fetchAllRows'
@@ -85,7 +84,6 @@ import './DocCheckRequestsPage.css'
 // переписке, «Согласование ПСДЦ», «прочитано» — в базе, у каждого своё.
 
 const VIEW_KEY = 'docCheckView'
-const VIEW_OPTIONS = [{ value: 'board', label: 'Доска' }, { value: 'list', label: 'Реестр' }]
 const QUIET_RELOAD_MS = 30000
 // Отметки «прочитано» этого браузера (до миграции 20270216) — для общего useDiscussionBoard.
 const BROWSER_READS = { peek: readLocalTalkReads, drop: dropLocalTalkReads, load: loadTalkReads, mark: markTalkRead, key: talkReadKey }
@@ -799,115 +797,87 @@ export default function DocCheckRequestsPage() {
   return (
     <div className={`doc-check-page ui-work${showBoard ? ' is-board' : ''}`} onPointerDownCapture={prefetchOnPress}>
       {/* Шапка — две низкие строки (решение пользователя 03.11.2026: больше заявок на экране): название, вид, поиск и
-          действия; под ними фильтры. */}
-      <div className="page-header dc-head" onPointerDown={panFromHead}>
-        <h2>
-          {/* Тон тот же, что у пункта меню, — раздел узнаётся по цвету. */}
-          <IconTile tone="violet" className="page-icon-tile"><IconDocCheck /></IconTile>
-          Заявки на проверку ДП/ДС
-        </h2>
-        <Segmented className="dc-views" label="Вид" options={VIEW_OPTIONS} value={view} onChange={setView} />
-        <div className="dc-search-wrap">
-          <IconSearch size={15} />
-          <input
-            type="search"
-            className="dc-search"
-            aria-label="Поиск заявок: контрагент, номер, объект, метка, примечание, исполнитель"
-            placeholder={isPhone ? 'Поиск заявок' : 'Поиск: контрагент, номер, объект…'}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-        <div className="dc-header-actions">
-          {!isPhone && modeButtons}
-          {isPhone && (
-            <button
-              type="button"
-              className={`dc-mode-toggle dc-filters-btn${filtersOpen ? ' is-active' : ''}`}
-              aria-expanded={filtersOpen}
-              onClick={() => setFiltersOpen(o => !o)}
-            ><IconFilter size={15} />Фильтры{activeFilters > 0 ? ` (${activeFilters})` : ''}</button>
-          )}
-          {canEdit('admin') && (
-            <button
-              type="button"
-              className="dc-mode-toggle"
-              title="Кому всплывает окно о новой заявке на заключение договора"
-              onClick={() => setShowDpRecipients(true)}
-            >Окно «Заключение договора»</button>
-          )}
-          {canCreate && (
-            <button className="btn-primary dc-new-btn" onClick={() => setFormFor({ request: null, status: 'new' })}>
-              + Новая заявка
-            </button>
-          )}
-        </div>
-      </div>
-
-      {error && (
-        <div className="dc-error" role="alert">
-          Не удалось загрузить заявки: {error}. Возможно, не применена миграция
-          <code> 20260905_doc_check_requests.sql</code>.
-        </div>
-      )}
-      {!error && !hasBoardFields && isAdmin && (
-        <div className="dc-note">
-          Исполнители, сроки, приоритет, метки, цвет карточек и архив появятся после
-          миграции <code>20261113_doc_check_board</code>. До неё доска работает как раньше.
-        </div>
-      )}
-      {!error && hasBoardFields && !hasCardFields && isAdmin && (
-        <div className="dc-note">
-          Обсуждение появится после
-          миграции <code>20261124_doc_check_card</code>.
-        </div>
-      )}
-
-      {(!isPhone || filtersOpen) && (
-      <div className="dc-toolbar" onPointerDown={panFromHead}>
-        {isPhone && <div className="dc-toolbar-modes">{modeButtons}</div>}
-        {hasBoardFields && (
+          действия; под ними фильтры. За обе строки двигают доску. */}
+      <RequestsHeader
+        isPhone={isPhone} tone="violet" icon={IconDocCheck} title="Заявки на проверку ДП/ДС" view={view} onView={setView}
+        search={search} onSearch={setSearch}
+        searchHint="Поиск: контрагент, номер, объект…"
+        searchLabel="Поиск заявок: контрагент, номер, объект, метка, примечание, исполнитель"
+        modes={modeButtons}
+        actions={canEdit('admin') && (
+          <button
+            type="button"
+            className="dc-mode-toggle"
+            title="Кому всплывает окно о новой заявке на заключение договора"
+            onClick={() => setShowDpRecipients(true)}
+          >Окно «Заключение договора»</button>
+        )}
+        onAdd={canCreate ? () => setFormFor({ request: null, status: 'new' }) : null}
+        addLabel="+ Новая заявка"
+        filtersOpen={filtersOpen} onToggleFilters={() => setFiltersOpen(o => !o)} filtersCount={activeFilters}
+        onReset={hasFilters ? resetFilters : null}
+        onPointerDown={panFromHead}
+        filters={(
           <>
+            {hasBoardFields && (
+              <>
+                <FilterDropdown
+                  label="" multiple searchable
+                  searchPlaceholder="Поиск юриста…" allLabel="Исполнитель"
+                  icon={<IconUser size={15} />}
+                  value={filterAssignees} onChange={setFilterAssignees}
+                  options={assigneeOptions}
+                />
+                <FilterDropdown
+                  label="" allLabel="Срок"
+                  icon={<IconCalendar size={15} />}
+                  value={filterDeadline} onChange={(v) => setFilterDeadline(v || '')}
+                  options={[{ value: '', label: 'Любой срок' }, ...DEADLINE_FILTERS]}
+                />
+              </>
+            )}
             <FilterDropdown
               label="" multiple searchable
-              searchPlaceholder="Поиск юриста…" allLabel="Исполнитель"
-              icon={<IconUser size={15} />}
-              value={filterAssignees} onChange={setFilterAssignees}
-              options={assigneeOptions}
+              searchPlaceholder="Поиск объекта…" allLabel="Объект"
+              icon={<IconObject size={15} />}
+              value={filterObjectIds} onChange={setFilterObjectIds}
+              options={objectOptions}
             />
             <FilterDropdown
-              label="" allLabel="Срок"
-              icon={<IconCalendar size={15} />}
-              value={filterDeadline} onChange={(v) => setFilterDeadline(v || '')}
-              options={[{ value: '', label: 'Любой срок' }, ...DEADLINE_FILTERS]}
+              label="" multiple searchable
+              searchPlaceholder="Название, ИНН или №" allLabel="Контрагент"
+              icon={<IconUser size={15} />}
+              value={filterCounterpartyIds} onChange={setFilterCounterpartyIds}
+              options={counterpartyOptions}
+              filterOptions={filterCounterpartyOptions}
+            />
+            <FilterDropdown
+              label="" multiple allLabel="Тип документа"
+              value={filterTypes} onChange={setFilterTypes}
+              options={DOC_TYPES.map(t => ({ value: t.value, label: t.option }))}
             />
           </>
         )}
-        <FilterDropdown
-          label="" multiple searchable
-          searchPlaceholder="Поиск объекта…" allLabel="Объект"
-          icon={<IconObject size={15} />}
-          value={filterObjectIds} onChange={setFilterObjectIds}
-          options={objectOptions}
-        />
-        <FilterDropdown
-          label="" multiple searchable
-          searchPlaceholder="Название, ИНН или №" allLabel="Контрагент"
-          icon={<IconUser size={15} />}
-          value={filterCounterpartyIds} onChange={setFilterCounterpartyIds}
-          options={counterpartyOptions}
-          filterOptions={filterCounterpartyOptions}
-        />
-        <FilterDropdown
-          label="" multiple allLabel="Тип документа"
-          value={filterTypes} onChange={setFilterTypes}
-          options={DOC_TYPES.map(t => ({ value: t.value, label: t.option }))}
-        />
-        {hasFilters && (
-          <button type="button" className="dc-reset" onClick={resetFilters}>Сбросить</button>
+      >
+        {error && (
+          <div className="dc-error" role="alert">
+            Не удалось загрузить заявки: {error}. Возможно, не применена миграция
+            <code> 20260905_doc_check_requests.sql</code>.
+          </div>
         )}
-      </div>
-      )}
+        {!error && !hasBoardFields && isAdmin && (
+          <div className="dc-note">
+            Исполнители, сроки, приоритет, метки, цвет карточек и архив появятся после
+            миграции <code>20261113_doc_check_board</code>. До неё доска работает как раньше.
+          </div>
+        )}
+        {!error && hasBoardFields && !hasCardFields && isAdmin && (
+          <div className="dc-note">
+            Обсуждение появится после
+            миграции <code>20261124_doc_check_card</code>.
+          </div>
+        )}
+      </RequestsHeader>
 
       {mode !== 'active' && (
         <div className="dc-mode-banner">

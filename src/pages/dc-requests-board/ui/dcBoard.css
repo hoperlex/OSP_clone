@@ -1,8 +1,6 @@
-/* Доска «Заявок на ДС»: только то, чего нет у заявок ДП/ДС (DocCheckRequestsPage.css и components/requests/requestWindow.css, классы dc-*).
-   Колонки и перенос оформляет общая доска (shared/ui/board). */
-
-.dcb-by { display: inline-flex; align-items: center; gap: 0.375rem; margin-right: 0.375rem; font-size: var(--ui-th); font-weight: 500; color: var(--text-secondary); }
-.dcb-note { font-size: var(--ui-hint); line-height: var(--ui-hint-lh); color: var(--text-secondary); }
+/* Доска «Заявок на ДС»: своё у карточки и окна. Общее с заявками ДП/ДС — components/requests (каркас карточки, шапка, кружки,
+   окно) и DocCheckRequestsPage.css, классы dc-*; строка фильтров — dcBoardHeader.css. Колонки и перенос оформляет общая доска
+   (shared/ui/board). */
 
 /* ── Карточка ── */
 .dcb-card .dc-card-title { -webkit-line-clamp: 2; }
@@ -76,17 +74,12 @@
 .dcb-window .dcb-meta { margin-top: 0.125rem; font-size: var(--ui-hint); line-height: var(--ui-hint-lh); color: var(--text-secondary); }
 /* Значения справа — одним размером, из каких бы готовых частей реестра они ни были. */
 .dcb-window .dc-row-kv dd, .dcb-window .dc-row-kv dd :is(.dcr-wrap-select-face, .dcr-resp-name, .dcr-contract-link, .dcr-contract-none, .fdrop-trigger, .fdrop-value, .dcr-resp-line, .dcr-resp-person) { font-size: var(--ui-th) !important; line-height: 1.25rem; }
-.doc-check-page .dc-head a.dc-mode-toggle, .doc-check-page .dc-toolbar a.dc-mode-toggle { text-decoration: none; }
 
 /* «Доска | Реестр» в шапке реестра. */
 .dc-requests-page .registry-header .dc-views { margin-right: auto; margin-left: 0.5rem; }
 
 @media (max-width: 768px) { .dc-requests-page .modal-overlay { z-index: 1260; } }
 @media (max-width: 640px) {
-  .dcb-toolbar { gap: 0.5rem; }
-  .dcb-by { flex: 1 1 100%; margin: 0; }
-  .dcb-by > span { display: none; }
-  .dcb-modes { flex-wrap: wrap; }
   .doc-check-page .dcb-window.modal { width: 100%; height: 100%; max-height: none; border: 0; }
   .dcb-window .dc-detail-head { flex-wrap: wrap; }
   .dcb-win-actions { width: 100%; --ui-control-h: 2.375rem; }

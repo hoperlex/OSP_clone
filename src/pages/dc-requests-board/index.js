@@ -1,5 +1,5 @@
 export { default as DcBoard } from './ui/DcBoard'
-export { default as DcBoardHeader, ViewSwitch } from './ui/DcBoardHeader'
+export { default as DcBoardHeader } from './ui/DcBoardHeader'
 export { default as DcRequestWindow, WinBox, WinRow } from './ui/DcRequestWindow'
 export { default as DcHistory } from './ui/DcHistory'
 export { default as useDcRequestTalk } from './model/useDcRequestTalk'

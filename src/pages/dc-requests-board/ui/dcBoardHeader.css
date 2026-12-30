@@ -1,0 +1,11 @@
+/* Своё у шапки «Заявок на ДС»: «Колонки» и пояснение о переносе в строке фильтров, ссылка среди кнопок. Остальное —
+   components/requests/RequestsHeader.css; он подключён раньше. */
+.dcb-by { display: inline-flex; align-items: center; gap: 0.375rem; margin-right: 0.375rem; font-size: var(--ui-th); font-weight: 500; color: var(--text-secondary); }
+.dcb-note { font-size: var(--ui-hint); line-height: var(--ui-hint-lh); color: var(--text-secondary); }
+.doc-check-page .dc-head a.dc-mode-toggle, .doc-check-page .dc-toolbar a.dc-mode-toggle { text-decoration: none; }
+
+@media (max-width: 640px) {
+  .dcb-by { flex: 1 1 100%; margin: 0; }
+  .dcb-by > span { display: none; }
+  .dcb-modes { flex-wrap: wrap; }
+}

@@ -60,11 +60,12 @@ import useColumnWidths from '../hooks/useColumnWidths'
 import ColumnResizeHandle, { ColumnWidthsReset } from '../components/ColumnResizeHandle'
 import { openFolder } from '../components/FolderOpen'
 import {
-  BOARD_SETS, DcBoard, DcBoardHeader, DcHistory, DcRequestWindow, KEYS, NO_PLACE, SET_KEYS, ViewSwitch, WinBox, WinRow, availableSetKeys,
+  BOARD_SETS, DcBoard, DcBoardHeader, DcHistory, DcRequestWindow, KEYS, NO_PLACE, SET_KEYS, WinBox, WinRow, availableSetKeys,
   canMoveIn, canPlaceIn, columnOf, createEditTracker, hasOrderColumns, openClosing, placeFor, readCollapsed, readStored, saveCollapsed, shownPlace,
   useDcRequestTalk, wherePrevious, writeStored, writeWithin,
   WRITE_TIMEOUT_MS,
 } from './dc-requests-board'
+import { ViewSwitch } from '../components/requests/RequestsHeader'
 import { canOpenFolders, isFolderPath } from '../utils/folderOpen'
 import '../components/ContractRegistry.css'
 import '../components/MobileCards.css'
