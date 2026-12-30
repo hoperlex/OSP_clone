@@ -140,9 +140,11 @@ function Board({
           limit: fresh.limitOf(to.key), byDate: to.byDate, canPlace: fresh.canPlace,
         })
         if (!result) return
-        const before = result.beforeId && fresh.find(result.beforeId)
-        const place = result.place ?? (before ? { before: fresh.getId(before.item) } : 'end')
-        fresh.onDrop?.({ id: fresh.getId(at.item), column: to.key, place, seen })
+        if (!result.same) {
+          const before = result.beforeId && fresh.find(result.beforeId)
+          const place = result.place ?? (before ? { before: fresh.getId(before.item) } : 'end')
+          fresh.onDrop?.({ id: fresh.getId(at.item), column: to.key, place, seen })
+        }
         if (result.reveal) showMore(to.key, 1)
       },
       onCancel: stop,

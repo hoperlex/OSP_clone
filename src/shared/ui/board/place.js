@@ -12,16 +12,20 @@ export function firstHidden(ids, draggedId, limit) {
 export const nextOf = (ids, id) => ids[ids.indexOf(id) + 1] ?? null
 
 // Что значит бросок. null — ничего не изменилось. { place: 'none' } — колонка без мест (по дате, свёрнутая, без права
-// расставлять). Иначе beforeId (null — в конец колонки); reveal — колонке показать на одну карточку больше.
+// расставлять). Иначе beforeId (null — в конец колонки); reveal — колонке показать на одну карточку больше;
+// { same, reveal } — карточка уже стоит там, куда её бросили, но скрыта: записывать нечего, только показать.
 export function dropPlace({ dropped, from, fromIds, targetIds, draggedId, limit, byDate, canPlace }) {
   const moved = dropped.column !== from
   if (dropped.collapsed || byDate || !canPlace) return moved ? { place: 'none' } : null
   const beforeId = dropped.beforeId ?? firstHidden(targetIds, draggedId, limit)
-  if (!moved && beforeId === nextOf(fromIds, draggedId)) return null
-  // Пришла из другой колонки под последнюю показанную, а порция там уже полная — без этого брошенная карточка пропала бы
-  // с глаз: и когда она встаёт перед первой скрытой, и в конце колонки ровно из limit карточек.
+  // Под последнюю показанную, а порция там уже полная: карточка, которой среди показанных не было, пропала бы с глаз —
+  // и когда встаёт перед первой скрытой, и в конце колонки ровно из limit карточек. Не было её там, если она из другой
+  // колонки или другой человек переложил её за порцию, пока её несли.
+  const at = targetIds.indexOf(draggedId)
   const full = targetIds.filter((id) => id !== draggedId).length >= limit
-  return { beforeId, reveal: moved && dropped.beforeId === null && full }
+  const reveal = dropped.beforeId === null && full && !(at >= 0 && at < limit)
+  if (!moved && beforeId === nextOf(fromIds, draggedId)) return reveal ? { same: true, reveal } : null
+  return { beforeId, reveal }
 }
 
 // Где заглушка в колонке, пока карточку несут. undefined — заглушки нет, null — в конце показанных, иначе перед этой карточкой.

@@ -226,10 +226,10 @@
   .sh-board--fill > .sh-board__column { min-height: 0; max-height: none; }
 }
 
-/* Телефон — по ширине окна, а не контейнера: колонка в 85 % экрана, доска листается по колонкам. */
+/* Телефон — по ширине окна, а не контейнера: колонка в 82 % экрана, как на досках заявок, доска листается по колонкам. */
 @media (max-width: 640px) {
   .sh-board { padding: 0.75rem; scroll-snap-type: x mandatory; }
-  .sh-board > .sh-board__column:not(.is-collapsed) { flex: 0 0 85vw; min-width: 0; max-width: none; max-height: none; }
+  .sh-board > .sh-board__column:not(.is-collapsed) { flex: 0 0 82vw; min-width: 0; max-width: none; max-height: none; }
   .sh-board > .sh-board__column { scroll-snap-align: start; }
   .sh-board__more { min-height: 2.5rem; }
 }

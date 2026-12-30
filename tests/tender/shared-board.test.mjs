@@ -266,6 +266,21 @@ describe('Доска src/shared/ui/board на стенде /__shared-ui', { skip
     assert.deepEqual(await ids(page, 'queue'), [...range(1, 20), 401])
   }))
 
+  it('карточку, пока её несли, переложили за порцию: брошенная под последнюю показанную остаётся на виду', async () => {
+    // В конец колонки — страница получает новое место; первой скрытой — она уже на нём, и сообщать нечего.
+    for (const [place, written] of [['end', [{ id: 401, column: 'queue', place: { before: 21 }, seen: 'первая' }]], [{ before: 21 }, []]]) {
+      await open(async (page) => {
+        await lift(page, 401)
+        await change(page, 'move', 401, 'queue', place)
+        await over(page, more(page, 'queue'))
+        await release(page)
+        assert.deepEqual(await drops(page), written)
+        assert.deepEqual(await ids(page, 'queue'), [...range(1, 20), 401])
+        assert.equal((await more(page, 'queue').textContent()).trim(), 'Показать ещё 20 · осталось 25')
+      })
+    }
+  })
+
   it('доску убрали или сменили набор посреди переноса — жест снят, ничего не записано', () => open(async (page) => {
     // Живой жест забирает Escape себе.
     const escapeTaken = () => page.evaluate(() => {
@@ -902,9 +917,9 @@ describe('Доска src/shared/ui/board на стенде /__shared-ui', { skip
     }
   })
 
-  it('ширина колонок: общий ряд делят от 769px, уже — по 16rem, а на телефоне 85 % экрана', async () => {
+  it('ширина колонок: общий ряд делят от 769px, уже — по 16rem, а на телефоне 82 % экрана', async () => {
     // Две колонки: делить им есть что уже на 641px.
-    for (const [width, fixed] of [[640, 640 * 0.85], [641, 256], [768, 256], [769, null]]) {
+    for (const [width, fixed] of [[640, 640 * 0.82], [641, 256], [768, 256], [769, null]]) {
       await open(async (page) => {
         await flag(page, 'shared', true)
         await flag(page, 'pair', true)
@@ -936,7 +951,7 @@ describe('Доска src/shared/ui/board на стенде /__shared-ui', { skip
     for (const key of ['queue', 'empty', 'folded']) assert.ok(Math.abs(await height(`[data-column="${key}"]`) - inner) <= 1, key)
   }, { viewport: { width: 1366, height: 700 } }))
 
-  it('телефон 390px: колонка в 85 % экрана с прилипанием, страница не шире окна в обеих темах, касание открывает', () => open(async (page) => {
+  it('телефон 390px: колонка в 82 % экрана с прилипанием, страница не шире окна в обеих темах, касание открывает', () => open(async (page) => {
     const info = () => page.evaluate(() => {
       const el = document.querySelector('.sh-board')
       const columns = [...el.children].filter((c) => c.classList.contains('sh-board__column'))
@@ -955,7 +970,7 @@ describe('Доска src/shared/ui/board на стенде /__shared-ui', { skip
       await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme)
       const now = await info()
       seen[theme] = now.bg
-      now.widths.forEach((w, i) => assert.ok(Math.abs(w - (i === 2 ? 36 : 390 * 0.85)) < 1, `${theme}: колонка ${i} — ${w}`))
+      now.widths.forEach((w, i) => assert.ok(Math.abs(w - (i === 2 ? 36 : 390 * 0.82)) < 1, `${theme}: колонка ${i} — ${w}`))
       assert.equal(now.snap, 'x mandatory')
       assert.equal(now.align, 'start')
       assert.ok(now.overflow <= 0, `${theme}: страница шире окна на ${now.overflow}`)
