@@ -1,183 +1,49 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import Discussion from '../../../components/discussion/Discussion'
-import { blockStrayDrop } from '../../../components/discussion/blockStrayDrop'
-import { confirmDropDraft, draftKey } from '../../../components/discussion/draftStore'
+import { useCallback, useMemo, useState } from 'react'
 import useDiscussion from '../../../components/discussion/useDiscussion'
 import { IconPencil } from '../../../components/icons/ActionIcons'
-import { Tabs, tabPanelProps } from '../../../shared/ui/tabs'
+import RequestWindow from '../../../components/requests/RequestWindow'
+import { useAbove } from '../../../components/requests/windowsAbove'
 import { dcRequestTalk } from '../../../services/dcRequestTalk'
 import { postedChatFiles } from '../../../utils/discussion'
-import '../../../components/requests/requestWindow.css'
 
-const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
-// Списки и меню поверх окна (список фильтра, меню «.md», ActionMenu): Escape и щелчок мимо раньше закрывают их. Метка — data-popup.
-const ABOVE = '[data-popup]'
-
-export function WinBox({ title, aside, children }) {
-  return <section className="dc-box"><h4 className="dc-box-head">{title}{aside != null && <span className="dc-box-aside">{aside}</span>}</h4>{children}</section>
-}
-export function WinRow({ label, children }) {
-  return <div className="dc-row-kv"><dt>{label}</dt><dd>{children}</dd></div>
-}
-
-// Самое верхнее из других окон страницы (окно заявки стоит в разметке раньше них).
-const upperOverlay = node => [...document.querySelectorAll('.modal-overlay, .s3-doc-modal-overlay')].filter(el => !el.contains(node)).at(-1)
-
-// Tab не уходит из окна: с последнего — на первое и обратно.
-function keepTab(e, node) {
-  const items = [...node.querySelectorAll(FOCUSABLE)].filter(el => el.offsetParent !== null)
-  const first = items[0]
-  const last = items[items.length - 1]
-  const active = document.activeElement
-  // Фокус не на элементе из списка (на самом окне, вне его) — Tab ведёт на первый, Shift+Tab на последний.
-  if (!items.includes(active)) { e.preventDefault(); (e.shiftKey ? last : first)?.focus() }
-  else if (e.shiftKey && active === first) { e.preventDefault(); last?.focus() }
-  else if (!e.shiftKey && active === last) { e.preventDefault(); first?.focus() }
-}
-
-// Окно заявки на ДС, вкладки «Общая», «ОКС», «История» — в виде окна ДП/ДС. На «Общей» слева описание и документы, справа этап с
-// реквизитами и расчётная часть — всё правится на месте теми же действиями, что в реестре. oks — содержимое вкладки «ОКС», null — вкладки нет (в базе нет
-// колонок); history — список изменений, строится только на своей вкладке; initialTab — с какой вкладки открыть. layer — какие окна страницы
-// открыты поверх (правка, итог проверки, файл): пока они есть, это окно выключено (inert), а клавиши и фокус — у верхнего. cardId — заявка
-// окна; returnFocus(cardId) — закрытое, окно возвращает фокус: куда, говорит страница.
-// talk — обсуждение на «Общей» справа: { currentUserId, readMark, refreshKey, onCounts, onSeen, onOpenFile, about }; null — его
-// нет в базе, и окно прежней ширины. left({ chatFiles, talkReady }) получает файлы, отправленные в обсуждении, и прочитано ли оно.
-// Обсуждение на других вкладках спрятано, но не снято: набранное и выбранные файлы остаются. Пока в нём есть неотправленное (текст,
-// выбранные файлы, идёт отправка), «×» переспрашивает; щелчок мимо и Escape на «Общей» окно не закрывают (набранное на виду), на других
-// вкладках спрашивают так же, как «×». Согласие стирает черновик; прочий уход из окна его хранит (discussion/draftStore.js).
+// Окно заявки на ДС — общее окно заявки (components/requests/RequestWindow), вкладки «Общая», «ОКС», «История». На «Общей» слева
+// описание и документы, справа этап с реквизитами и расчётная часть — всё правится на месте теми же действиями, что в реестре. oks —
+// содержимое вкладки «ОКС», null — вкладки нет (в базе нет колонок); history — список изменений, строится только на своей вкладке;
+// initialTab — с какой вкладки открыть. Окна страницы поверх (правка, итог проверки, файл) говорят о себе сами (windowsAbove.js).
+// cardId — заявка окна; returnFocus(cardId) — закрытое, окно возвращает фокус: куда, говорит страница.
+// talk — обсуждение на «Общей» справа: { currentUserId, readMark, refreshKey, onCounts, onSeen, onOpenFile, about }; null — его нет в
+// базе, и окно прежней ширины. left({ chatFiles, talkReady }) получает файлы, отправленные в обсуждении, и прочитано ли оно.
 export default function DcRequestWindow({
-  cardId, title, sub, layer, onEdit, onClose, returnFocus, left, right, oks = null, history, initialTab = 'general', talk = null,
+  cardId, title, sub, onEdit, onClose, returnFocus, left, right, oks = null, history, initialTab = 'general', talk = null,
 }) {
-  const ref = useRef(null)
-  const titleId = useId()
-  // «Общая» остаётся в DOM скрытой (mounted): в ней переписка с набранным.
-  const tabs = [{ key: 'general', label: 'Общая', mounted: true }, oks && { key: 'oks', label: 'ОКС' }, { key: 'history', label: 'История' }].filter(Boolean)
+  const tabs = [{ key: 'general', label: 'Общая' }, oks && { key: 'oks', label: 'ОКС' }, { key: 'history', label: 'История' }].filter(Boolean)
   const [picked, setPicked] = useState(initialTab)
   const tab = picked === 'oks' && !oks ? 'general' : picked
-  const onGeneral = tab === 'general'
-  // Переписка строится при первом показе «Общей»: спрятанной ей некуда прокрутиться к новым сообщениям.
-  const [talkShown, setTalkShown] = useState(onGeneral)
+  const covered = useAbove().length > 0
   const load = useCallback(() => dcRequestTalk.fetchComments(cardId), [cardId])
   const { comments, state, retry, change, unreadAfter } = useDiscussion({
-    requestId: cardId, currentUserId: talk?.currentUserId, load, enabled: !!talk, refreshKey: talk?.refreshKey, shown: !!talk && !layer && onGeneral,
-    readMark: talk?.readMark ?? null, onCounts: talk?.onCounts, onSeen: talk?.onSeen,
+    requestId: cardId, currentUserId: talk?.currentUserId, load, enabled: !!talk, refreshKey: talk?.refreshKey,
+    shown: !!talk && !covered && tab === 'general', readMark: talk?.readMark ?? null, onCounts: talk?.onCounts, onSeen: talk?.onSeen,
   })
   const chatFiles = useMemo(() => postedChatFiles(comments), [comments])
-  // Сообщения, пришедшие, пока «Общая» была спрятана: переписка не прокручивается без показа. При возвращении показываем её конец,
-  // а когда первое из пришедших там не видно — его у верха списка, как Discussion черту новых (черта прямо над ним — с неё). Ушли
-  // до загрузки — целью черта новых.
-  const awayCount = useRef(null) // сколько сообщений было при уходе с «Общей»
-  useLayoutEffect(() => {
-    const was = awayCount.current
-    if (!onGeneral || was === null) return
-    awayCount.current = null
-    const list = ref.current?.querySelector('.dc-talk-list')
-    if (!list || comments.length === was) return
-    list.scrollTop = list.scrollHeight
-    const first = was ? list.querySelectorAll('.dc-talk-msg')[was] : null
-    const mark = list.querySelector('.dc-talk-new-mark')
-    const target = !was || mark?.nextElementSibling === first ? mark : first
-    if (!target) return
-    const above = target.getBoundingClientRect().top - list.getBoundingClientRect().top
-    if (above < 0) list.scrollTop += above - 8
-  }, [onGeneral, comments.length])
-  const hasDraft = useRef(false)
-  const onDraftChange = useCallback((value) => { hasDraft.current = value }, [])
-  const closeAsking = () => {
-    if (hasDraft.current && !confirmDropDraft(draftKey(talk?.currentUserId, cardId))) return
-    onClose()
-  }
-  // Щелчок мимо и Escape (при раскрытом списке или меню они — их, ABOVE). На «Общей» неотправленное на виду — окно молча остаётся;
-  // на других вкладках его не видно — спрашиваем.
-  const closeQuietly = () => { if (!hasDraft.current || !onGeneral) closeAsking() }
-  const latest = useRef(null)
-  latest.current = { layer, onClose: closeQuietly, returnFocus }
-  // Где был фокус в этом окне — туда он вернётся, когда закроется окно поверх.
-  const inside = useRef(null)
-
-  useEffect(() => {
-    ref.current?.focus({ preventScroll: true })
-    const onKey = (e) => {
-      const node = ref.current
-      const now = latest.current
-      if (!node || document.querySelector(ABOVE)) return
-      if (now.layer) {
-        const top = upperOverlay(node)
-        if (e.key === 'Tab' && top) keepTab(e, top)
-        return
-      }
-      if (e.key === 'Escape') {
-        // Из поля ввода Escape окно не закрывает: набранное ещё не сохранено.
-        if (!e.target.closest?.('input, textarea')) now.onClose()
-        return
-      }
-      if (e.key === 'Tab') keepTab(e, node)
-    }
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      latest.current.returnFocus?.(cardId)
-    }
-  }, [cardId])
-
-  // Выбор, на котором стоял фокус, выключается на время записи — фокус остаётся в окне, а не уходит на страницу.
-  useEffect(() => {
-    const was = inside.current
-    if (!layer && was?.disabled && (document.activeElement === was || document.activeElement === document.body)) ref.current?.focus({ preventScroll: true })
-  })
-
-  useEffect(() => {
-    if (!layer) return undefined
-    const node = ref.current
-    const dialog = upperOverlay(node)?.firstElementChild
-    if (dialog && !dialog.contains(document.activeElement)) {
-      if (!dialog.hasAttribute('tabindex')) dialog.setAttribute('tabindex', '-1')
-      dialog.focus({ preventScroll: true })
-    }
-    // Пока другое окно поверх, focus() на выключенном ничего не делает.
-    return () => (inside.current?.isConnected ? inside.current : node)?.focus({ preventScroll: true })
-  }, [layer])
-
-  const select = (key) => {
-    if (key === 'general') setTalkShown(true)
-    else if (onGeneral && talkShown) awayCount.current = comments.length
-    setPicked(key)
-  }
 
   return (
-    <div className="doc-check-page dcb-window-host">
-      <div className="modal-overlay" inert={layer ? '' : undefined} onMouseDown={e => { if (e.target === e.currentTarget && !document.querySelector(ABOVE)) closeQuietly() }}>
-        <div
-          ref={ref} className={`modal dc-detail-modal dcb-window${talk ? ' has-talk' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
-          onFocus={(e) => { inside.current = e.target }} {...(talk ? blockStrayDrop : null)}
-        >
-          <div className="modal-header dc-detail-head">
-            <div className="dc-detail-heading"><h3 id={titleId}>{title}</h3><p className="dc-detail-sub">{sub}</p></div>
-            <div className="dcb-win-actions">
-              {onEdit && <button type="button" className="dc-mode-toggle" onClick={onEdit}><IconPencil size={14} /><span>Изменить</span></button>}
-              <button type="button" className="modal-close" aria-label="Закрыть" onClick={closeAsking}>×</button>
-            </div>
-          </div>
-          <Tabs className="dcb-tabs" tabs={tabs} value={tab} onChange={select} label="Разделы заявки" idPrefix={titleId} />
-          <div {...tabPanelProps(titleId, 'general')} className={`dc-detail-body${talk ? ' dc-general has-talk' : ''}`} hidden={!onGeneral}>
-            <div className={talk ? 'dc-general-main' : undefined}>
-              <div className="dc-info"><div className="dc-info-col">{left({ chatFiles, talkReady: !!talk && state === 'ready' })}</div><div className="dc-info-col">{right}</div></div>
-            </div>
-            {talk && talkShown && (
-              <aside className="dc-general-talk">
-                <Discussion
-                  service={dcRequestTalk} requestId={cardId} comments={comments} onCommentsChange={change} currentUserId={talk.currentUserId}
-                  unreadAfter={unreadAfter} canWrite state={state} onRetry={retry} chatFiles
-                  onOpenFile={talk.onOpenFile} active={!layer && onGeneral} onDraftChange={onDraftChange} about={talk.about}
-                />
-              </aside>
-            )}
-          </div>
-          {/* На этих вкладках может не быть ни одного элемента под Tab — фокус берёт сама вкладка: тогда её листают клавишами. */}
-          {tab === 'oks' && <div {...tabPanelProps(titleId, 'oks')} className="dc-detail-body" tabIndex={0}>{oks}</div>}
-          {tab === 'history' && <div {...tabPanelProps(titleId, 'history')} className="dc-detail-body" tabIndex={0}>{history}</div>}
-        </div>
+    <RequestWindow
+      requestId={cardId} title={title} sub={sub} hostClassName="doc-check-page dcb-window-host" className={`dcb-window${talk ? ' has-talk' : ''}`}
+      actionsClassName="dcb-win-actions"
+      actions={onEdit && <button type="button" className="dc-mode-toggle" onClick={onEdit}><IconPencil size={14} /><span>Изменить</span></button>}
+      tabs={tabs} tab={tab} onTab={setPicked} tabsClassName="dcb-tabs" split={!!talk}
+      talk={talk ? {
+        service: dcRequestTalk, requestId: cardId, comments, onCommentsChange: change, currentUserId: talk.currentUserId, unreadAfter,
+        canWrite: true, state, onRetry: retry, chatFiles: true, onOpenFile: talk.onOpenFile, about: talk.about,
+      } : null}
+      panel={tab === 'oks' ? oks : history}
+      onClose={onClose} returnFocus={returnFocus}
+    >
+      <div className="dc-info">
+        <div className="dc-info-col">{left({ chatFiles, talkReady: !!talk && state === 'ready' })}</div>
+        <div className="dc-info-col">{right}</div>
       </div>
-    </div>
+    </RequestWindow>
   )
 }

@@ -3,6 +3,7 @@ import { renameDocument, requestDownloadUrl } from '../services/s3'
 import { composeFileName, fileNameProblem, splitFileName } from '../utils/fileRename'
 import { previewKind } from '../utils/filePreview'
 import { downloadS3File, downloadSignedFile } from './FileDownload'
+import { keepTab } from '../utils/keepTab'
 import { releaseTransformFor } from '../utils/estimatReleaseView'
 import { IconDownload, IconPencil } from './icons/ActionIcons'
 import './S3DocumentList.css'
@@ -22,8 +23,10 @@ const SheetPreview = lazy(() => import('./SheetPreview'))
 // У прочих файлов и без page ссылка прежняя.
 // source — необязательный источник для файла без ключа хранилища (файлы «ИИ-анализа»): { url({ download }) → Promise<ссылка>,
 // bytes() → Promise<байты> }; объект не должен меняться, пока открыт файл. Без source всё идёт по doc.s3_key.
+// modal — модальное окно поверх другого (окно заявки): роль dialog, фокус при открытии берёт само, Tab не выпускает, после
+// закрытия возвращает фокус туда, где он был.
 
-export default function S3DocumentPreview({ doc, onClose, onRenamed, page = null, source = null }) {
+export default function S3DocumentPreview({ doc, onClose, onRenamed, page = null, source = null, modal = false }) {
   const [url, setUrl] = useState(null)
   const [error, setError] = useState(null)
   const [fileName, setFileName] = useState(doc.file_name)
@@ -31,6 +34,10 @@ export default function S3DocumentPreview({ doc, onClose, onRenamed, page = null
   const [saving, setSaving] = useState(false)
   const [renameError, setRenameError] = useState(null)
   const inputRef = useRef(null)
+  const boxRef = useRef(null)
+  // Кто был в фокусе, когда окно открывали: читается до того, как окно заберёт фокус.
+  const opener = useRef(undefined)
+  if (opener.current === undefined) opener.current = typeof document === 'undefined' ? null : document.activeElement
   const editing = draft !== null
   const kind = previewKind(doc.mime_type, doc.file_name)
   const pdf = kind === 'pdf'
@@ -108,9 +115,24 @@ export default function S3DocumentPreview({ doc, onClose, onRenamed, page = null
     inputRef.current?.select()
   }, [editing])
 
+  useEffect(() => {
+    if (!modal) return undefined
+    const box = boxRef.current
+    const back = opener.current
+    box.focus({ preventScroll: true })
+    // Окно убрано из страницы (а не перемонтировано, как в StrictMode) — фокус возвращается.
+    return () => setTimeout(() => { if (!box.isConnected && back?.isConnected) back.focus({ preventScroll: true }) }, 0)
+  }, [modal])
+
   // Escape во время правки имени снимает только правку, окно остаётся.
   useEffect(() => {
     const handler = (e) => {
+      if (modal) {
+        // Клавиши другого модального окна поверх (вход после истёкшей сессии) — не наши.
+        const owner = e.target instanceof Element ? e.target.closest('[aria-modal="true"]') : null
+        if (owner && owner !== boxRef.current && !boxRef.current.contains(owner)) return
+        if (e.key === 'Tab') { keepTab(e, boxRef.current); return }
+      }
       if (e.key !== 'Escape') return
       if (editing) cancelRename()
       else onClose()
@@ -139,7 +161,10 @@ export default function S3DocumentPreview({ doc, onClose, onRenamed, page = null
     // s3-doc-preview — окно почти во весь экран (S3DocumentList.css): каркас .s3-doc-modal общий с другими окнами.
     // Щелчок мимо окна во время правки имени не закрывает его: иначе пропал бы недописанный ввод.
     <div className="s3-doc-modal-overlay s3-doc-preview-overlay" onClick={editing ? undefined : onClose}>
-      <div className="s3-doc-modal s3-doc-preview" onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={boxRef} className="s3-doc-modal s3-doc-preview" onClick={(e) => e.stopPropagation()}
+        {...(modal ? { role: 'dialog', 'aria-modal': true, 'aria-label': fileName, tabIndex: -1 } : null)}
+      >
         <div className="s3-doc-modal-header">
           {editing ? (
             // stopPropagation: Escape в поле не должен дойти до окна-родителя (у документа свои обработчики).

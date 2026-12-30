@@ -125,8 +125,8 @@ describe('Окно заявки: правила без браузера', () => 
       ['components/requests/requestWindow.css',
         ['components/doccheck/DocCheckDetailModal.jsx', 'components/doccheck/DocCheckFormModal.jsx', 'components/discussion/Discussion.jsx'],
         '../requests/requestWindow.css', ['.doc-check-page .modal-overlay', '.doc-check-page .modal-close', '.dc-icon-btn']],
-      ['components/requests/requestWindow.css', ['pages/dc-requests-board/ui/DcRequestWindow.jsx'],
-        '../../../components/requests/requestWindow.css', ['.dc-file-icon', '.dc-file-btn', '.dc-muted', '.dc-retry']],
+      ['components/requests/requestWindow.css', ['components/requests/RequestWindow.jsx'], './requestWindow.css',
+        ['.doc-check-page .modal-overlay', '.dc-file-icon', '.dc-file-btn', '.dc-muted', '.dc-retry']],
       ['components/doccheck/DocCheckFormModal.css', ['components/doccheck/DocCheckFormModal.jsx'], './DocCheckFormModal.css',
         ['.dc-form-row', '.dc-drop', '.dc-type-opt']],
       // Общие части «Заявок на проверку ДП/ДС» и «Заявок на ДС»: каркас карточки, шапка, кружки.

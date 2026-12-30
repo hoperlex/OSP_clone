@@ -241,6 +241,8 @@
   width: min(1800px, 100%);
   height: 100%;
 }
+/* Модальный просмотр берёт фокус сам (tabIndex -1): рамка вокруг всего окна не нужна. Вес — выше общего правила фокуса (workUi.css). */
+.s3-doc-modal.s3-doc-preview[tabindex]:focus-visible { outline: none; }
 /* Полоса меню телефона (.mobile-topbar, 1250) закрывала шапку окна: имя файла, «Переименовать», «✕». */
 @media (max-width: 768px) {
   .s3-doc-modal-overlay.s3-doc-preview-overlay { z-index: 1260; }

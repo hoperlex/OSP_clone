@@ -12,6 +12,7 @@ import DcRequestDocsModal from '../components/DcRequestDocsModal'
 import DocCheckMdPreview from '../components/doccheck/DocCheckMdPreview'
 import FilterDropdown from '../components/FilterDropdown'
 import StatusField from '../components/requests/StatusField'
+import { Above, HeldOverlay, WindowsAbove } from '../components/requests/WindowsAbove'
 import VorDivisionChip from '../components/VorDivisionChip'
 import VorDivisionFilter from '../components/VorDivisionFilter'
 import IconTile from '../components/IconTile'
@@ -3372,7 +3373,6 @@ function DcRequestsPage() {
         cardId={req.id}
         title={titleOf(req)}
         sub={[`№ ${req.requestNo}`, req.objects?.name || 'объект не указан', `создана ${formatShortDate(req.created_at)}${req.created_by_name ? `, ${req.created_by_name}` : ''}`].join(' · ')}
-        layer={[showModal && 'form', verdictShown && 'verdict', docUpload && 'upload', previewDoc && 'preview', mdPreview && 'md'].filter(Boolean).join()}
         onEdit={canEditDc ? () => handleEdit(req) : null}
         onClose={() => { setDetailId(null); setHistoryTabId(null) }}
         returnFocus={focusCard}
@@ -3909,12 +3909,13 @@ function DcRequestsPage() {
         </div>
       )}
 
-      {/* Окно заявки — первым из окон: правка, итог проверки, история и загрузка файла открываются поверх него. */}
+      {/* Окно заявки — первым из окон: правка, итог проверки, история и загрузка файла открываются поверх него и говорят ему о себе. */}
+      <WindowsAbove>
       {detail && renderWindow(detail)}
 
       {/* Модалка создания/редактирования заявки */}
       {showModal && (
-        <div className="modal-overlay">
+        <HeldOverlay>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3>{editing ? 'Редактировать заявку' : 'Добавить заявку на ДС'}</h3>
@@ -4231,7 +4232,7 @@ function DcRequestsPage() {
               </div>
             </form>
           </div>
-        </div>
+        </HeldOverlay>
       )}
 
       {/* Результат проверки по договору: исход, заключение юриста и файлы отчёта.
@@ -4244,7 +4245,7 @@ function DcRequestsPage() {
         const readOnly = !canEditDc || !!req.deleted_at
         return (
           // Щелчок мимо не закрывает ни это окно, ни окна ссылки и загрузки файла: введённое пропало бы.
-          <div className="modal-overlay">
+          <HeldOverlay>
             <div className="modal dcr-verdict-modal" ref={verdictModal.board?.fromMenu ? takeFocus : undefined} onClick={(e) => e.stopPropagation()}>
               <div className="modal-header">
                 <div>
@@ -4367,19 +4368,21 @@ function DcRequestsPage() {
                 )}
               </div>
             </div>
-          </div>
+          </HeldOverlay>
         )
       })()}
 
       {previewDoc && (
-        <S3DocumentPreview doc={previewDoc} onClose={() => setPreviewDoc(null)} />
+        <Above><S3DocumentPreview doc={previewDoc} onClose={() => setPreviewDoc(null)} modal={!!detail} /></Above>
       )}
 
       {mdPreview && (
-        <DocCheckMdPreview
-          sourceId={mdPreview.doc.id} name={mdPreview.name} note={mdPreview.note} opener={mdPreview.opener}
-          onClose={() => setMdPreview(null)} onDownload={mdPreview.onDownload} onMissing={mdPreview.onMissing}
-        />
+        <Above>
+          <DocCheckMdPreview
+            sourceId={mdPreview.doc.id} name={mdPreview.name} note={mdPreview.note} opener={mdPreview.opener}
+            onClose={() => setMdPreview(null)} onDownload={mdPreview.onDownload} onMissing={mdPreview.onMissing}
+          />
+        </Above>
       )}
 
       {showSectionDocs && (
@@ -4388,7 +4391,7 @@ function DcRequestsPage() {
 
       {/* История изменений заявки. Только чтение; закрывается крестиком/«Закрыть». */}
       {historyFor && (
-        <div className="modal-overlay">
+        <HeldOverlay>
           <div className="modal dcr-history-modal">
             <div className="modal-header">
               <div>
@@ -4408,12 +4411,12 @@ function DcRequestsPage() {
               <button type="button" className="btn-secondary" onClick={() => setHistoryFor(null)}>Закрыть</button>
             </div>
           </div>
-        </div>
+        </HeldOverlay>
       )}
 
       {/* task 324: модалка редактирования ссылки на общую таблицу с отделами */}
       {showLinkModal && (
-        <div className="modal-overlay">
+        <HeldOverlay>
           <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '520px' }}>
             <div className="modal-header">
               <h3>{externalLink ? 'Изменить ссылку на общую таблицу' : 'Указать ссылку на общую таблицу'}</h3>
@@ -4443,12 +4446,12 @@ function DcRequestsPage() {
               </div>
             </form>
           </div>
-        </div>
+        </HeldOverlay>
       )}
 
       {/* Модалка загрузки документа */}
       {docUpload && (
-        <div className="modal-overlay">
+        <HeldOverlay>
           <div className="modal dcr-doc-modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3>{docUpload.category === 'final'
@@ -4496,8 +4499,9 @@ function DcRequestsPage() {
               >{docUploadBusy ? 'Загрузка…' : 'Загрузить'}</button>
             </div>
           </div>
-        </div>
+        </HeldOverlay>
       )}
+      </WindowsAbove>
     </div>
     </>
   )
