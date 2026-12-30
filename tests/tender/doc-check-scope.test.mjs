@@ -39,10 +39,10 @@ describe('Заявки на проверку ДП/ДС: только свои о
     await page.locator(ready).first().waitFor({ timeout: 120000 })
     return { page, errors, close: () => context.close().catch(() => {}) }
   }
-  const openBoard = (extra) => open(`route=/doc-check-requests&docCheck=1&latency=0${extra}`, '.dc-board, .dc-error')
-  const cards = (page) => page.locator('.dc-board .dc-card').evaluateAll((els) => [...new Set(els.map((el) => el.dataset.id))].sort())
-  const columnCount = async (page, title) => Number(await page.locator('.dc-column-head', { hasText: title })
-    .locator('.dc-column-count').first().innerText())
+  const openBoard = (extra) => open(`route=/doc-check-requests&docCheck=1&latency=0${extra}`, '.sh-board, .dc-error')
+  const cards = (page) => page.locator('.sh-board .dc-card').evaluateAll((els) => [...new Set(els.map((el) => el.dataset.id))].sort())
+  const columnCount = async (page, title) => Number(await page.locator('.sh-board__head', { hasText: title })
+    .locator('.sh-board__count').first().innerText())
   const docCheckReads = (page) => page.evaluate(() => window.__supabaseStats.requests.filter((r) => r.table === 'doc_check_requests'))
 
   it('доска: заявки только своего объекта; запрос — уже с отбором по объектам', async () => {
@@ -83,7 +83,7 @@ describe('Заявки на проверку ДП/ДС: только свои о
     try {
       assert.equal(await page.getByRole('button', { name: '+ Новая заявка' }).count(), 0)
       assert.equal(await page.locator('.dc-card.is-movable').count(), 0)
-      assert.equal(await page.locator('.dc-column-add').count(), 0)
+      assert.equal(await page.locator('.sh-board__btn--accent').count(), 0)
       assert.equal(await page.locator('button.dc-card-check').count(), 0)
       assert.equal(await page.locator('.dc-card-more').count(), 0)
       await page.locator('.dc-card[data-id="dcr-2"]').first().click()
@@ -147,7 +147,7 @@ describe('Заявки на проверку ДП/ДС: только свои о
       }
       const hub = { fresh: await badge('нов'), work: await badge('в работе') }
       await page.evaluate(() => window.__navigate('/doc-check-requests'))
-      await page.locator('.dc-column-head').first().waitFor({ timeout: 120000 })
+      await page.locator('.sh-board__head').first().waitFor({ timeout: 120000 })
       assert.deepEqual(hub, { fresh: await columnCount(page, 'Новые заявки'), work: await columnCount(page, 'В работе') })
       assert.deepEqual(hub, { fresh: 0, work: 1 })
       assert.deepEqual(errors, [])

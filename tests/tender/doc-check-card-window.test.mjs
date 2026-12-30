@@ -34,10 +34,10 @@ describe('Заявки на проверку ДП/ДС: карточка, ста
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('console', (msg) => { if (msg.type() === 'error' && !/Failed to load resource/.test(msg.text())) errors.push(msg.text()) })
     await page.goto(`${stand.url}?route=/doc-check-requests&docCheck=1&latency=0${extra}`)
-    await page.locator('.dc-board, .dc-error').first().waitFor({ timeout: 120000 })
+    await page.locator('.sh-board, .dc-error').first().waitFor({ timeout: 120000 })
     return { page, errors, close: () => context.close().catch(() => {}) }
   }
-  const card = (page, id) => page.locator(`.dc-column .dc-card[data-id="${id}"]`)
+  const card = (page, id) => page.locator(`.sh-board__column .dc-card[data-id="${id}"]`)
   const modal = (page) => page.locator('.dc-detail-modal')
   const field = (page) => modal(page).locator('.dc-status-picker .fdrop-trigger')
   const list = (page) => page.locator('.fdrop-panel')
@@ -94,7 +94,7 @@ describe('Заявки на проверку ДП/ДС: карточка, ста
       assert.doesNotMatch(await card(page, 'dcr-2').textContent(), /ред\. формата/)
       await page.locator('.dc-search').fill('ред. формата')
       await card(page, 'dcr-2').waitFor()
-      assert.equal(await page.locator('.dc-column .dc-card').count(), 1)
+      assert.equal(await page.locator('.sh-board__column .dc-card').count(), 1)
       await card(page, 'dcr-2').click()
       assert.match(await modal(page).locator('.dc-box-text').first().textContent(), /нет ред\. формата договора/)
       await modal(page).locator('.modal-close').click()

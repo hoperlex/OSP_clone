@@ -104,10 +104,10 @@ describe('Окно заявки 12.11 в браузере', { skip: !launch && '
     const dialogs = []
     page.on('dialog', (d) => { dialogs.push(d.message()); d.accept() })
     await page.goto(`${stand.url}?route=/doc-check-requests&docCheck=1&latency=0${extra}`)
-    await page.locator('.dc-board, .dc-error').first().waitFor({ timeout: 120000 })
+    await page.locator('.sh-board, .dc-error').first().waitFor({ timeout: 120000 })
     return { page, context, errors, dialogs, close: () => context.close().catch(() => {}) }
   }
-  const card = (page, id) => page.locator(`.dc-column .dc-card[data-id="${id}"]`)
+  const card = (page, id) => page.locator(`.sh-board__column .dc-card[data-id="${id}"]`)
   const openCard = async (page, id) => {
     await card(page, id).first().click()
     const modal = page.locator('.dc-detail-modal')

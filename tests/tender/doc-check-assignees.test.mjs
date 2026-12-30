@@ -115,12 +115,12 @@ describe('Исполнители и создание заявки в брауз�
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('console', (msg) => { if (msg.type() === 'error' && !/Failed to load resource/.test(msg.text())) errors.push(msg.text()) })
     await page.goto(`${stand.url}?route=/doc-check-requests&docCheck=1&latency=0${extra}`)
-    await page.locator('.dc-board').waitFor({ timeout: 120000 })
+    await page.locator('.sh-board').waitFor({ timeout: 120000 })
     // Справочник сотрудников читается отдельно от заявок.
     await page.locator('.dc-card[data-id="dcr-1"] .dc-avatar').waitFor()
     return { page, errors, close: () => context.close().catch(() => {}) }
   }
-  const card = (page, id) => page.locator(`.dc-column .dc-card[data-id="${id}"]`)
+  const card = (page, id) => page.locator(`.sh-board__column .dc-card[data-id="${id}"]`)
   const row = (page, id) => page.evaluate((key) => window.__fakeDb.doc_check_requests.find((r) => r.id === key), id)
   const log = (page, id) => page.evaluate((key) => window.__fakeDb.doc_check_request_audit_log.filter((l) => l.request_id === key), id)
   const openForm = async (page, id) => {
@@ -166,7 +166,7 @@ describe('Исполнители и создание заявки в брауз�
   it('фильтр — только юристы и «Без исполнителя»; скрытые не находятся поиском и не считаются исполнителями', async () => {
     const { page, errors, close } = await openPage()
     try {
-      const ids = () => page.locator('.dc-column .dc-card').evaluateAll((els) => els.map((el) => el.dataset.id))
+      const ids = () => page.locator('.sh-board__column .dc-card').evaluateAll((els) => els.map((el) => el.dataset.id))
       for (const hidden of ['сидорова', 'петров']) {
         await page.locator('.dc-search').fill(hidden)
         assert.deepEqual(await ids(), [], hidden)
@@ -311,7 +311,7 @@ describe('Исполнители и создание заявки в брауз�
     const page = await context.newPage()
     try {
       await page.goto(`${stand.url}?route=/doc-check-requests&docCheck=1&latency=0`)
-      await page.locator('.dc-board').waitFor({ timeout: 120000 })
+      await page.locator('.sh-board').waitFor({ timeout: 120000 })
       const form = await openForm(page, 'dcr-1')
       const at = await form.locator('#dc-created-at').boundingBox()
       const by = await form.locator('#dc-created-by').boundingBox()

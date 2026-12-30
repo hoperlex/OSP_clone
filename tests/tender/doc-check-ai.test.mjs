@@ -61,13 +61,13 @@ describe('«ИИ-анализ» в карточке заявки: браузер
     page.on('dialog', (d) => { dialogs.push(d.message()); if (answers.accept) d.accept(); else d.dismiss() })
     if (clock) await page.clock.install()
     await page.goto(`${stand.url}?route=/doc-check-requests&docCheck=1&latency=0${extra}`)
-    await page.locator('.dc-board, .dc-error').first().waitFor({ timeout: 120000 })
+    await page.locator('.sh-board, .dc-error').first().waitFor({ timeout: 120000 })
     if (theme) await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme)
     return { page, errors, dialogs, answers, close: () => context.close().catch(() => {}) }
   }
   const openCard = async (page, id) => {
     // Карточка доски на телефоне может быть за краем экрана колонки — нажимаем через DOM.
-    await page.locator(`.dc-column .dc-card[data-id="${id}"]`).first().dispatchEvent('click')
+    await page.locator(`.sh-board__column .dc-card[data-id="${id}"]`).first().dispatchEvent('click')
     const modal = page.locator('.dc-detail-modal')
     await modal.waitFor()
     return modal

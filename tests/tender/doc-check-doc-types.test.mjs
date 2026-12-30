@@ -71,7 +71,7 @@ describe('Типы документа заявки: форма и доска', {
     page.on('console', (msg) => { if (msg.type() === 'error' && !/Failed to load resource/.test(msg.text())) errors.push(msg.text()) })
     page.on('dialog', (d) => { dialogs.push(d.message()); d.accept() })
     await page.goto(`${stand.url}?route=/doc-check-requests&docCheck=1&dcDpc=1&dpRecipient=0&latency=0${extra}`)
-    await page.locator('.dc-board').waitFor({ timeout: 120000 })
+    await page.locator('.sh-board').waitFor({ timeout: 120000 })
     return { page, errors, dialogs, close: () => context.close().catch(() => {}) }
   }
   const form = (page) => page.locator('.dc-form-modal')

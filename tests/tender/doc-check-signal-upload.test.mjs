@@ -48,13 +48,13 @@ describe('Экспорт файла заявки в Signal в браузере',
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('console', (msg) => { if (msg.type() === 'error' && !/Failed to load resource/.test(msg.text())) errors.push(msg.text()) })
     await page.goto(`${stand.url}?route=/doc-check-requests&docCheck=1&latency=0${extra}`)
-    await page.locator('.dc-board, .dc-error').first().waitFor({ timeout: 120000 })
+    await page.locator('.sh-board, .dc-error').first().waitFor({ timeout: 120000 })
     // Стенд не подключает ThemeProvider: тему ставим на <html> после загрузки (addInitScript выполнился бы, когда documentElement ещё null).
     if (theme) await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme)
     return { page, errors, close: () => context.close().catch(() => {}) }
   }
   const openCard = async (page, id) => {
-    await page.locator(`.dc-column .dc-card[data-id="${id}"]`).first().click()
+    await page.locator(`.sh-board__column .dc-card[data-id="${id}"]`).first().click()
     const modal = page.locator('.dc-detail-modal')
     await modal.waitFor()
     await modal.locator('.dcr-doc-chip').first().waitFor()

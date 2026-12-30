@@ -11,10 +11,10 @@ const launch = browserLaunchOptions()
 const FULL = '&dcSto=1&dcSubmission=1&dcOrder=1'
 const STALE = 'Заявку уже изменил другой сотрудник, данные обновлены'
 
-const column = (page, value) => page.locator(`.dcb-board > .dc-column[data-status="${value}"]`)
-const ids = (page, value) => column(page, value).locator('.dc-card-wrap:not([hidden]) > .dc-card').evaluateAll(els => els.map(e => e.dataset.id))
+const column = (page, value) => page.locator(`.dcb-board > .sh-board__column[data-column="${value}"]`)
+const ids = (page, value) => column(page, value).locator('.sh-board__item:not([hidden]) > .dc-card').evaluateAll(els => els.map(e => e.dataset.id))
 const card = (page, id) => page.locator(`.dcb-board .dc-card[data-id="${id}"]`)
-const shownCount = async (page, value) => Number(await column(page, value).locator('.dc-column-count').innerText())
+const shownCount = async (page, value) => Number(await column(page, value).locator('.sh-board__count').innerText())
 const row = (page, id) => page.evaluate(rid => window.__fakeDb.dc_requests.find(r => r.id === rid), id)
 const writes = page => page.evaluate(() => window.__dcWrites.map(w => ({ patch: w.patch, filters: w.filters, select: w.select })))
 const clearWrites = page => page.evaluate(() => { window.__dcWrites.length = 0 })
@@ -52,15 +52,15 @@ async function revisit(page) {
 const markRender = page => page.evaluate(() => {
   const props = el => el[Object.keys(el).find(k => k.startsWith('__reactProps$'))]
   window.__marks = [...document.querySelectorAll('.dcb-board .dc-card')].map(el => ['card', el.dataset.id, props(el)])
-    .concat([...document.querySelectorAll('.dcb-board > .dc-column')].map(el => ['column', el.dataset.status, props(el.querySelector('.dc-sort-btn'))]))
+    .concat([...document.querySelectorAll('.dcb-board > .sh-board__column')].map(el => ['column', el.dataset.column, props(el.querySelector('.sh-board__sort'))]))
 })
 const redrawn = page => page.evaluate(() => {
   const props = el => el[Object.keys(el).find(k => k.startsWith('__reactProps$'))]
   const before = new Map(window.__marks.map(([kind, id, value]) => [`${kind}:${id}`, value]))
   return {
     cards: [...document.querySelectorAll('.dcb-board .dc-card')].filter(el => before.get(`card:${el.dataset.id}`) !== props(el)).map(el => el.dataset.id),
-    columns: [...document.querySelectorAll('.dcb-board > .dc-column')]
-      .filter(el => before.get(`column:${el.dataset.status}`) !== props(el.querySelector('.dc-sort-btn'))).map(el => el.dataset.status),
+    columns: [...document.querySelectorAll('.dcb-board > .sh-board__column')]
+      .filter(el => before.get(`column:${el.dataset.column}`) !== props(el.querySelector('.sh-board__sort'))).map(el => el.dataset.column),
   }
 })
 const focusedCard = page => page.evaluate(() => document.activeElement.closest('.dc-card')?.dataset.id
@@ -161,7 +161,7 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
 
   it('три набора колонок; на карточке — статусы двух других', async () => {
     await run(FULL, {}, async ({ page }) => {
-      const values = () => page.locator('.dcb-board > .dc-column').evaluateAll(els => els.map(e => e.dataset.status))
+      const values = () => page.locator('.dcb-board > .sh-board__column').evaluateAll(els => els.map(e => e.dataset.column))
       assert.deepEqual(await values(), ['contract_check', 'check_result', 'in_work', 'completed'])
       assert.deepEqual(await card(page, 'd3').locator('.dcb-track > span').allInnerTexts(), ['СТО:', 'ОКС:'])
       await setButton(page, 'Статус СТО').click()
@@ -171,7 +171,7 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
       assert.deepEqual(await values(), ['not_checked', 'incomplete', 'accepted', 'submitted', 'not_submitted'])
       assert.deepEqual(await ids(page, 'submitted'), ['d2'])
       assert.equal(await page.getByText('Статус ОКС меняет отдел по удорожанию').count(), 1)
-      assert.equal(await page.locator('.dcb-board .dc-card[data-movable]').count(), 0)
+      assert.equal(await page.locator('.dcb-board .sh-board__item[data-movable]').count(), 0)
     })
   })
 
@@ -190,7 +190,7 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
   it('внутри колонки пишется только место, пока заявка в этой колонке', async () => {
     await run(`${FULL}&dcMany=4`, {}, async ({ page }) => {
       assert.deepEqual(await ids(page, 'in_work'), ['d3', 'm4', 'm3', 'm2', 'm1'])
-      await drag(page, 'm1', card(page, 'm4'), { hold: async () => assert.equal(await page.locator('.dc-card-slot').count(), 1) })
+      await drag(page, 'm1', card(page, 'm4'), { hold: async () => assert.equal(await page.locator('.sh-board__slot').count(), 1) })
       await settle(page)
       assert.deepEqual(await ids(page, 'in_work'), ['d3', 'm1', 'm4', 'm3', 'm2'])
       assert.equal(await win(page).count(), 0, 'щелчка после броска нет')
@@ -305,7 +305,7 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
       await page.locator('.dcb-board.is-waiting').waitFor()
       assert.deepEqual(await ids(page, 'check_result'), ['m1', 'd2'], 'перенос виден сразу')
       await drag(page, 'm2', card(page, 'd2'), { hold: async () => {
-        assert.equal(await page.locator('.dc-card-slot, .dc-drag-ghost').count(), 0)
+        assert.equal(await page.locator('.sh-board__slot, .sh-board__ghost').count(), 0)
       } })
       await card(page, 'm2').locator('.dc-card-more').click()
       assert.equal(await page.getByRole('menuitem', { name: 'Итог проверки', exact: true }).isDisabled(), true)
@@ -356,12 +356,12 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
 
   it('без колонок места: перенос меняет только статус, внутри колонки ничего не пишет', async () => {
     await run('&dcSto=1&dcSubmission=1&dcMany=3', {}, async ({ page }) => {
-      assert.doesNotMatch(await column(page, 'in_work').locator('.dc-sort-btn').getAttribute('title'), /мышью/)
-      await drag(page, 'm1', card(page, 'm3'), { hold: async () => assert.equal(await page.locator('.dc-card-slot').count(), 0) })
+      assert.doesNotMatch(await column(page, 'in_work').locator('.sh-board__sort').getAttribute('title'), /мышью/)
+      await drag(page, 'm1', card(page, 'm3'), { hold: async () => assert.equal(await page.locator('.sh-board__slot').count(), 0) })
       await settle(page)
       assert.deepEqual(await writes(page), [])
       await drag(page, 'm1', card(page, 'd2'), { at: 0.75, hold: async () => {
-        assert.equal(await column(page, 'check_result').locator('.dc-column-body > :first-child.dc-card-slot').count(), 1, 'заглушка сверху')
+        assert.equal(await column(page, 'check_result').locator('.sh-board__body > :first-child.sh-board__slot').count(), 1, 'заглушка сверху')
       } })
       await settle(page)
       const list = await writes(page)
@@ -815,14 +815,14 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
 
   it('СТО: статус своего набора меняется переносом без колонок места; этап не двигается', async () => {
     await run(`${FULL}&asRole=sto&noEdit=dc_requests&dcMany=2`, {}, async ({ page }) => {
-      assert.equal(await page.locator('.dcb-board .dc-card[data-movable]').count(), 0)
+      assert.equal(await page.locator('.dcb-board .sh-board__item[data-movable]').count(), 0)
       assert.equal(await page.locator('.dc-new-btn').count(), 0)
       await setButton(page, 'Статус СТО').click()
       const list = await ids(page, 'not_started')
-      await drag(page, list[1], card(page, list[3]), { hold: async () => assert.equal(await page.locator('.dc-card-slot').count(), 0) })
+      await drag(page, list[1], card(page, list[3]), { hold: async () => assert.equal(await page.locator('.sh-board__slot').count(), 0) })
       await settle(page)
       assert.deepEqual(await writes(page), [], 'внутри колонки расставлять нельзя')
-      await drag(page, list[1], column(page, 'in_progress').locator('.dc-column-body'), { at: 0.8 })
+      await drag(page, list[1], column(page, 'in_progress').locator('.sh-board__body'), { at: 0.8 })
       await settle(page)
       const [write] = await writes(page)
       assert.deepEqual(Object.keys(write.patch).sort(), ['sto_status', 'updated_at'])
@@ -834,9 +834,9 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
 
   it('отдел по удорожанию: статус ОКС — переносом, без колонок места, он же ответственный', async () => {
     await run(`${FULL}&dcSubResp=1&asRole=udorojanie&asUser=ud-2&noEdit=dc_requests&dcMany=2`, {}, async ({ page }) => {
-      assert.equal(await page.locator('.dcb-board .dc-card[data-movable]').count(), 0)
+      assert.equal(await page.locator('.dcb-board .sh-board__item[data-movable]').count(), 0)
       await setButton(page, 'Статус ОКС').click()
-      await drag(page, 'm1', column(page, 'accepted').locator('.dc-column-body'))
+      await drag(page, 'm1', column(page, 'accepted').locator('.sh-board__body'))
       await settle(page)
       const [write] = await writes(page)
       assert.deepEqual(Object.keys(write.patch).sort(), ['submission_check', 'submission_resp_name', 'submission_resp_user_id', 'updated_at'])
@@ -853,7 +853,7 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
 
   it('только просмотр: карточки не берутся, в меню нет переносов, окно — без правки', async () => {
     await run(`${FULL}&canEdit=0`, {}, async ({ page }) => {
-      assert.equal(await page.locator('.dcb-board .dc-card[data-movable]').count(), 0)
+      assert.equal(await page.locator('.dcb-board .sh-board__item[data-movable]').count(), 0)
       await card(page, 'd3').locator('.dc-card-more').click()
       assert.equal(await page.getByRole('menuitem', { name: 'Итог проверки', exact: true }).count(), 0)
       assert.equal(await page.getByRole('menuitem', { name: 'Изменить' }).count(), 0)
@@ -958,7 +958,7 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
     await run(`${FULL}&dcDone=25`, {}, async ({ page }) => {
       assert.equal((await ids(page, 'completed')).length, 20)
       assert.equal(await shownCount(page, 'completed'), 27)
-      await column(page, 'completed').locator('.dcb-more').click()
+      await column(page, 'completed').locator('.sh-board__more').click()
       assert.equal((await ids(page, 'completed')).length, 27)
       await page.getByRole('button', { name: /^Скрыть «Завершено» \(27\)/ }).click()
       assert.equal(await column(page, 'completed').count(), 0)
@@ -1044,7 +1044,7 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
       assert.deepEqual(seen.cards, [list[2]], 'конец переноса')
       touched(seen.columns, ['in_work', 'check_result'])
       await markRender(page)
-      await column(page, 'check_result').locator('.dc-sort-btn').click()
+      await column(page, 'check_result').locator('.sh-board__sort').click()
       seen = await redrawn(page)
       assert.deepEqual(seen.columns, ['check_result'])
       touched(seen.cards, [list[2], 'd2'])
@@ -1057,7 +1057,7 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
 
   it('1100 заявок при потолке 1000 строк на запрос — все на доске', async () => {
     await run(`${FULL}&dcMany=1100&maxRows=1000`, {}, async ({ page }) => {
-      await page.waitForFunction(() => document.querySelector('.dc-column[data-status="in_work"] .dc-column-count')?.textContent === '1101')
+      await page.waitForFunction(() => document.querySelector('.sh-board__column[data-column="in_work"] .sh-board__count')?.textContent === '1101')
       const ranges = await page.evaluate(() => window.__supabaseStats.requests.filter(r => r.table === 'dc_requests' && r.op === 'select').map(r => r.range))
       assert.deepEqual(ranges, [[0, 999], [1000, 1999]])
     })
@@ -1227,7 +1227,7 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
       await run(`${FULL}&dcMany=2${extra}`, {}, async ({ page, dialogs }) => {
         await setButton(page, setName).click()
         await patchDb(page, 'm1', { [field]: value })
-        await drag(page, 'm1', column(page, target).locator('.dc-column-body'), { at: 0.8 })
+        await drag(page, 'm1', column(page, target).locator('.sh-board__body'), { at: 0.8 })
         await settle(page)
         await column(page, value).locator('.dc-card[data-id="m1"]').waitFor()
         assert.deepEqual(dialogs, [OTHER])
@@ -1321,11 +1321,11 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
   it('Escape во время переноса: ничего не пишется, карточка на месте', async () => {
     await run(`${FULL}&dcMany=2`, {}, async ({ page }) => {
       await drag(page, 'm1', card(page, 'd2'), { drop: false })
-      assert.equal(await page.locator('.dc-card-slot').count(), 1)
+      assert.equal(await page.locator('.sh-board__slot').count(), 1)
       await page.keyboard.press('Escape')
       await page.mouse.up()
       await page.waitForTimeout(150)
-      assert.equal(await page.locator('.dc-card-slot, .dc-drag-ghost').count(), 0)
+      assert.equal(await page.locator('.sh-board__slot, .sh-board__ghost').count(), 0)
       assert.deepEqual(await writes(page), [])
       assert.deepEqual(await ids(page, 'in_work'), ['d3', 'm2', 'm1'])
       assert.equal(await win(page).count(), 0)
@@ -1476,7 +1476,7 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
 
   it('порядок колонки по дате: бросок в неё меняет только статус, внутри — ничего; выбор переживает F5', async () => {
     await run(`${FULL}&dcMany=3`, {}, async ({ page }) => {
-      const sortButton = value => column(page, value).locator('.dc-sort-btn')
+      const sortButton = value => column(page, value).locator('.sh-board__sort')
       for (let i = 0; i < 2; i += 1) await sortButton('in_work').click()
       await sortButton('check_result').click()
       assert.deepEqual([await sortButton('in_work').getAttribute('data-sort'), await sortButton('check_result').getAttribute('data-sort')], ['oldest', 'newest'])
@@ -1500,7 +1500,7 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
     const init = `localStorage.setItem('dcRequests:boardSorts', JSON.stringify({ 'stage:in_work': 'due' }))
       sessionStorage.setItem('dcRequests:view:v1', JSON.stringify({ tab: 'all', deadlines: ['overdue'] }))`
     await run(FULL, { init }, async ({ page }) => {
-      assert.equal(await column(page, 'in_work').locator('.dc-sort-btn').getAttribute('data-sort'), 'manual')
+      assert.equal(await column(page, 'in_work').locator('.sh-board__sort').getAttribute('data-sort'), 'manual')
       for (const id of ['d1', 'd2', 'd3', 'd4', 'd5']) await card(page, id).waitFor()
       // У d2 срок прошёл (стенд): карточка об этом не говорит, и фильтра в шапке нет.
       assert.equal(await page.locator('.dc-card.is-overdue, .dc-due').count(), 0)

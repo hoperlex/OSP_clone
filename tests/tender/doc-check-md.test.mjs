@@ -41,13 +41,13 @@ describe('«.md» у файла заявки в браузере', { skip: !laun
     page.on('console', (msg) => { if (msg.type() === 'error' && !/Failed to load resource/.test(msg.text())) errors.push(msg.text()) })
     page.on('dialog', (d) => { if (d.type() === 'alert') alerts.push(d.message()); d.accept() })
     await page.goto(`${stand.url}?route=/doc-check-requests&docCheck=1&latency=0${extra}`)
-    await page.locator('.dc-board, .dc-error').first().waitFor({ timeout: 120000 })
+    await page.locator('.sh-board, .dc-error').first().waitFor({ timeout: 120000 })
     if (theme) await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme)
     return { page, errors, alerts, close: () => context.close().catch(() => {}) }
   }
   const openCard = async (page, id = 'dcr-2') => {
     // Карточка доски на телефоне может быть за краем экрана колонки — нажимаем через DOM.
-    await page.locator(`.dc-column .dc-card[data-id="${id}"]`).first().dispatchEvent('click')
+    await page.locator(`.sh-board__column .dc-card[data-id="${id}"]`).first().dispatchEvent('click')
     const modal = page.locator('.dc-detail-modal')
     await modal.waitFor()
     await modal.locator('.dcr-doc-chip').first().waitFor()

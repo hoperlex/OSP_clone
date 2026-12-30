@@ -35,13 +35,13 @@ describe('Заявки ДП/ДС и ДС: меню, вкладки и списк
     page.on('dialog', d => (view.answer ? d.accept() : d.dismiss()).catch(() => {}))
     try {
       await page.goto(`${stand.url}?${query}`)
-      await page.locator('.dc-board .dc-card').first().waitFor({ timeout: 120000 })
+      await page.locator('.sh-board .dc-card').first().waitFor({ timeout: 120000 })
       await body(view)
       assert.deepEqual(errors, [])
     } finally { await context.close().catch(() => {}) }
   }
 
-  const card = (page, id) => page.locator(`.dc-board .dc-card[data-id="${id}"]`)
+  const card = (page, id) => page.locator(`.sh-board .dc-card[data-id="${id}"]`)
   const more = (page, id) => card(page, id).locator('.dc-card-more')
   const menu = page => page.getByRole('menu', { name: 'Действия с заявкой' })
   const focusedText = page => page.evaluate(() => document.activeElement.textContent)
@@ -50,7 +50,7 @@ describe('Заявки ДП/ДС и ДС: меню, вкладки и списк
     const el = document.activeElement
     const id = el.closest('.dc-card')?.dataset.id
     if (id) return `${id}:${el.classList.contains('dc-card-more') ? 'more' : el.classList.contains('dc-card-title') ? 'title' : el.tagName}`
-    return el.classList.contains('dc-board') ? 'board' : el.tagName
+    return el.classList.contains('sh-board') ? 'board' : el.tagName
   })
   const settle = page => page.waitForTimeout(150)
 
@@ -117,7 +117,7 @@ describe('Заявки ДП/ДС и ДС: меню, вкладки и списк
       await walkMenu(page, 'dcr-1', 'Новые заявки')
       await choose(page, 'Загрузка в 1С')
       await page.waitForFunction(() => window.__fakeDb.doc_check_requests.find(r => r.id === 'dcr-1').status === 'accounting')
-      await page.locator('.dc-column[data-status="accounting"] .dc-card[data-id="dcr-1"]').waitFor()
+      await page.locator('.sh-board__column[data-column="accounting"] .dc-card[data-id="dcr-1"]').waitFor()
     })
   })
 
@@ -171,7 +171,7 @@ describe('Заявки ДП/ДС и ДС: меню, вкладки и списк
       view.answer = true
       await openByKey('d2')
       await choose(page, 'В работе')
-      await page.locator('.dc-column[data-status="in_work"] .dc-card[data-id="d2"]').waitFor()
+      await page.locator('.sh-board__column[data-column="in_work"] .dc-card[data-id="d2"]').waitFor()
       await settle(page)
       assert.equal(await focus(page), 'd2:title', 'после переноса')
       await openByKey('d2')
@@ -292,11 +292,11 @@ describe('Заявки ДП/ДС и ДС: меню, вкладки и списк
     const toggle = page.locator('.dc-mode-toggle--deleted')
     await toggle.click()
     await page.locator('.dc-mode-banner').waitFor()
-    assert.equal(await page.locator('.dc-board').count(), 0)
+    assert.equal(await page.locator('.sh-board').count(), 0)
     const board = page.getByRole('group', { name: 'Вид' }).getByRole('button', { name: 'Доска', exact: true })
     assert.equal(await board.getAttribute('aria-pressed'), 'true')
     await board.click()
-    await page.locator('.dc-board .dc-card').first().waitFor()
+    await page.locator('.sh-board .dc-card').first().waitFor()
     assert.equal(await page.locator('.dc-mode-banner').count(), 0)
     assert.equal(await toggle.getAttribute('aria-pressed'), 'false')
   }
@@ -318,7 +318,7 @@ describe('Заявки ДП/ДС и ДС: меню, вкладки и списк
       const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('dcRequests:boardSet')))
       await page.evaluate(() => localStorage.setItem('dcRequests:boardSet', JSON.stringify('sto')))
       await page.reload()
-      await page.locator('.dc-board .dc-card').first().waitFor()
+      await page.locator('.sh-board .dc-card').first().waitFor()
       const sets = page.getByRole('group', { name: 'Колонки:' })
       const stage = sets.getByRole('button', { name: 'Этап', exact: true })
       assert.equal(await sets.getByRole('button', { name: 'Статус СТО', exact: true }).count(), 0)
@@ -417,14 +417,14 @@ describe('Заявки ДП/ДС и ДС: меню, вкладки и списк
   it('ДП/ДС: меню карточки на телефоне', async () => {
     await run(DP, async ({ page }) => {
       await phoneMenu(page, 'dcr-1', 'В работе')
-      await page.locator('.dc-column[data-status="in_progress"] .dc-card[data-id="dcr-1"]').waitFor()
+      await page.locator('.sh-board__column[data-column="in_progress"] .dc-card[data-id="dcr-1"]').waitFor()
     }, PHONE)
   })
 
   it('ДС: меню карточки на телефоне', async () => {
     await run(DC, async ({ page }) => {
       await phoneMenu(page, 'd2', 'В работе')
-      await page.locator('.dc-column[data-status="in_work"] .dc-card[data-id="d2"]').waitFor()
+      await page.locator('.sh-board__column[data-column="in_work"] .dc-card[data-id="d2"]').waitFor()
     }, PHONE)
   })
 

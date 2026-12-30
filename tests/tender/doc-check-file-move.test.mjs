@@ -36,8 +36,8 @@ describe('Перенос файла между частями «Документ
     page.on('console', (msg) => { if (msg.type() === 'error' && !/Failed to load resource/.test(msg.text())) errors.push(msg.text()) })
     page.on('dialog', (d) => { if (d.type() === 'alert') alerts.push(d.message()); d.accept() })
     await page.goto(`${stand.url}?route=/doc-check-requests&docCheck=1&latency=0&docCheckMd=1${extra}`)
-    await page.locator('.dc-board, .dc-error').first().waitFor({ timeout: 120000 })
-    await page.locator(`.dc-column .dc-card[data-id="${id}"]`).first().dispatchEvent('click')
+    await page.locator('.sh-board, .dc-error').first().waitFor({ timeout: 120000 })
+    await page.locator(`.sh-board__column .dc-card[data-id="${id}"]`).first().dispatchEvent('click')
     const modal = page.locator('.dc-detail-modal')
     await modal.locator('.dcr-doc-chip').first().waitFor()
     return { page, modal, errors, alerts, close: () => context.close().catch(() => {}) }

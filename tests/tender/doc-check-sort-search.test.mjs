@@ -123,11 +123,11 @@ describe('Поиск контрагента и порядок колонок в 
   }
   const go = async (page, extra = '') => {
     await page.goto(`${stand.url}?route=/doc-check-requests&docCheck=1&latency=0${extra}`)
-    await page.locator('.dc-board, .dc-error').first().waitFor({ timeout: 120000 })
+    await page.locator('.sh-board, .dc-error').first().waitFor({ timeout: 120000 })
   }
-  const column = (page, status) => page.locator(`.dc-column[data-status="${status}"]`)
+  const column = (page, status) => page.locator(`.sh-board__column[data-column="${status}"]`)
   const cardsIn = (page, status) => column(page, status).locator('.dc-card').evaluateAll((els) => els.map((el) => el.dataset.id))
-  const sortBtn = (page, status) => column(page, status).locator('.dc-sort-btn')
+  const sortBtn = (page, status) => column(page, status).locator('.sh-board__sort')
   const updates = (page) => page.evaluate(() => window.__supabaseStats.requests
     .filter((r) => r.table === 'doc_check_requests' && r.op === 'update').length)
   const row = (page, id) => page.evaluate((x) => {
@@ -186,7 +186,7 @@ describe('Поиск контрагента и порядок колонок в 
       await page.locator('.fdrop-panel .fdrop-option').first().click()
       await page.keyboard.press('Escape')
       await page.locator('.fdrop-panel').waitFor({ state: 'detached' })
-      const shown = await page.locator('.dc-column .dc-card').evaluateAll((els) => els.map((el) => el.dataset.id))
+      const shown = await page.locator('.sh-board__column .dc-card').evaluateAll((els) => els.map((el) => el.dataset.id))
       assert.deepEqual(shown.sort(), ['dcr-2', 'dcr-5'])
       assert.deepEqual(errors, [])
     } finally {
@@ -219,9 +219,9 @@ describe('Поиск контрагента и порядок колонок в 
       assert.equal(await sortBtn(page, 'in_progress').getAttribute('data-sort'), 'manual')
       assert.match(await sortBtn(page, 'in_progress').getAttribute('aria-label'), /свой порядок.*Нажмите — новые сверху/)
       // Кнопка — сразу за названием колонки, счётчик — у правого края.
-      const title = await column(page, 'in_progress').locator('.dc-column-title').boundingBox()
+      const title = await column(page, 'in_progress').locator('.sh-board__title').boundingBox()
       const btn = await sortBtn(page, 'in_progress').boundingBox()
-      const count = await column(page, 'in_progress').locator('.dc-column-count').boundingBox()
+      const count = await column(page, 'in_progress').locator('.sh-board__count').boundingBox()
       assert.ok(btn.x - (title.x + title.width) < 8, 'кнопка вплотную к названию')
       assert.ok(count.x > btn.x + btn.width + 20, 'счётчик правее, не вплотную')
 
@@ -242,7 +242,7 @@ describe('Поиск контрагента и порядок колонок в 
       assert.deepEqual(await cardsIn(page, 'in_progress'), manual, 'свой порядок — прежний')
       assert.equal(await sortBtn(page, 'in_progress').textContent(), '')
 
-      assert.equal(await page.locator('.dc-column[data-status="summary"]').count(), 0, '«Сводки по ДП» нет (10.11.2026)')
+      assert.equal(await page.locator('.sh-board__column[data-column="summary"]').count(), 0, '«Сводки по ДП» нет (10.11.2026)')
       assert.equal(await updates(page), 0)
       assert.deepEqual(errors, [])
     } finally {
@@ -255,8 +255,8 @@ describe('Поиск контрагента и порядок колонок в 
     try {
       await go(page, '&dcSortDates=1')
       await sortBtn(page, 'in_progress').click()   // новые сверху: dcr-2, dcr-10, dcr-3
-      const slotAt = () => column(page, 'in_progress').locator('.dc-column-body > *').evaluateAll((els) => els
-        .map((el) => (el.classList.contains('dc-card-slot') ? 'место' : el.hidden ? null : el.dataset.card)).filter(Boolean))
+      const slotAt = () => column(page, 'in_progress').locator('.sh-board__body > *').evaluateAll((els) => els
+        .map((el) => (el.classList.contains('sh-board__slot') ? 'место' : el.hidden ? null : el.dataset.item)).filter(Boolean))
       // dcr-1 добавлена 20.10, как dcr-3, но придёт наверх своего порядка — значит, выше dcr-3; куда бы ни вели — там же.
       const from = await column(page, 'new').locator('.dc-card[data-id="dcr-1"]').boundingBox()
       const top = await column(page, 'in_progress').locator('.dc-card[data-id="dcr-2"]').boundingBox()

@@ -166,12 +166,12 @@ describe('Окно заявки на проверку ДП/ДС в браузе�
     const dialogs = []
     page.on('dialog', (d) => { dialogs.push(d.message()); d.accept() })
     await page.goto(`${stand.url}?route=/doc-check-requests&docCheck=1&latency=0${extra}`)
-    await page.locator('.dc-board, .dc-error').first().waitFor({ timeout: 120000 })
+    await page.locator('.sh-board, .dc-error').first().waitFor({ timeout: 120000 })
     return { page, context, errors, dialogs, close: () => context.close().catch(() => {}) }
   }
-  const card = (page, id) => page.locator(`.dc-column .dc-card[data-id="${id}"]`)
+  const card = (page, id) => page.locator(`.sh-board__column .dc-card[data-id="${id}"]`)
   const openCard = async (page, id, tab) => {
-    await page.locator(`.dc-column .dc-card[data-id="${id}"]`).first().click()
+    await page.locator(`.sh-board__column .dc-card[data-id="${id}"]`).first().click()
     const modal = page.locator('.dc-detail-modal')
     await modal.waitFor()
     if (tab) await modal.getByRole('tab', { name: new RegExp(`^${tab}`) }).click()
@@ -219,7 +219,7 @@ describe('Окно заявки на проверку ДП/ДС в браузе�
     page.on('pageerror', (e) => errors.push(e.message))
     try {
       await page.goto(`${stand.url}?route=/doc-check-requests&docCheck=1&latency=0&docCheckMany=120`)
-      await page.locator('.dc-board').waitFor({ timeout: 120000 })
+      await page.locator('.sh-board').waitFor({ timeout: 120000 })
       await page.waitForFunction(() => document.querySelectorAll('.dc-card').length > 120)
       await page.waitForTimeout(500) // догрузка счётчиков и справочников
       const rendered = await page.evaluate(() => window.__cardRenders)
@@ -617,7 +617,7 @@ describe('Окно заявки на проверку ДП/ДС в браузе�
       await popup.close()
       assert.equal(await page.locator('.dc-detail-modal').count(), 0, 'щелчок по письму карточку заявки не открыл')
 
-      await link.dragTo(page.locator('.dc-column[data-status="signal"] .dc-column-body'))
+      await link.dragTo(page.locator('.sh-board__column[data-column="signal"] .sh-board__body'))
       await page.waitForFunction(() => window.__fakeDb.doc_check_requests.find((r) => r.id === 'dcr-3').status === 'signal')
 
       // В окне заявки — тоже ссылка; у заявки без письма строки нет.

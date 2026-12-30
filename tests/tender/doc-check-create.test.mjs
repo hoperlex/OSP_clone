@@ -40,7 +40,7 @@ describe('Заявки на проверку ДП/ДС: создание рук�
     page.on('console', (msg) => { if (msg.type() === 'error' && !/Failed to load resource/.test(msg.text())) errors.push(msg.text()) })
     page.on('dialog', (d) => d.accept())
     await page.goto(`${stand.url}?route=/doc-check-requests&docCheck=1&latency=0${extra}`)
-    await page.locator('.dc-board, .dc-error').first().waitFor({ timeout: 120000 })
+    await page.locator('.sh-board, .dc-error').first().waitFor({ timeout: 120000 })
     return { page, errors, close: () => context.close().catch(() => {}) }
   }
   const form = (page) => page.locator('.dc-form-modal')
@@ -50,7 +50,7 @@ describe('Заявки на проверку ДП/ДС: создание рук�
   it('один объект: «+» только у «Новых заявок», объект стоит серым; без работы отдела; заявка с файлом — в «Новых»', async () => {
     const { page, errors, close } = await open(`${CREATOR}&scope=obj-2`)
     try {
-      const adds = page.locator('.dc-column-add')
+      const adds = page.locator('.sh-board__btn--accent')
       assert.equal(await adds.count(), 1)
       assert.equal(await adds.getAttribute('aria-label'), 'Добавить заявку: Новые заявки')
       assert.equal(await page.locator('.dc-card.is-movable').count(), 0, 'карточки не двигаются')
@@ -84,7 +84,7 @@ describe('Заявки на проверку ДП/ДС: создание рук�
         ['doc_check_request', 'ДС № 7.pdf', null],
         ['doc_check_request', 'Понятийное соглашение.pdf', 'doc_check_concept_agreement'],
       ])
-      const column = page.locator('.dc-column', { has: page.locator('.dc-column-title', { hasText: 'Новые заявки' }) })
+      const column = page.locator('.sh-board__column', { has: page.locator('.sh-board__title', { hasText: 'Новые заявки' }) })
       await column.locator(`.dc-card[data-id="${row.id}"]`).waitFor()
       assert.deepEqual(errors, [])
     } finally { await close() }
@@ -93,7 +93,7 @@ describe('Заявки на проверку ДП/ДС: создание рук�
   it('два объекта: выбор обязателен; «+» у колонки — тоже «Новые заявки»', async () => {
     const { page, errors, close } = await open(`${CREATOR}&scope=obj-1,obj-2`)
     try {
-      await page.locator('.dc-column-add').click()
+      await page.locator('.sh-board__btn--accent').click()
       assert.match(await form(page).locator('.dc-detail-sub').innerText(), /Новые заявки/)
       const select = form(page).getByLabel('Объект')
       assert.equal(await select.isDisabled(), false)
@@ -123,7 +123,7 @@ describe('Заявки на проверку ДП/ДС: создание рук�
         window.__fakeDb.doc_check_requests.find((r) => r.id === key).created_by = who
       }, [id, user])
       const openCard = async (id) => {
-        await page.locator(`.dc-column .dc-card[data-id="${id}"]`).first().click()
+        await page.locator(`.sh-board__column .dc-card[data-id="${id}"]`).first().click()
         await modal.waitFor()
         await part('files').locator('.rq-part-empty, .dcr-doc-chip').first().waitFor()
       }
@@ -202,7 +202,7 @@ describe('Заявки на проверку ДП/ДС: создание рук�
   it('с правом правки: «+» у каждой колонки, объект — из всех, файлов в форме нет; исполнители, срок и метки — только в правке', async () => {
     const { page, errors, close } = await open('')
     try {
-      assert.ok(await page.locator('.dc-column-add').count() > 1)
+      assert.ok(await page.locator('.sh-board__btn--accent').count() > 1)
       await page.getByRole('button', { name: '+ Новая заявка' }).click()
       const shown = await labels(page)
       assert.ok(shown.includes('Объект'), shown.join(' | '))
@@ -213,7 +213,7 @@ describe('Заявки на проверку ДП/ДС: создание рук�
       assert.equal(await page.locator('[data-testid="dc-files"]').count(), 0)
       await form(page).getByRole('button', { name: 'Отмена' }).click()
 
-      await page.locator('.dc-column .dc-card[data-id="dcr-1"]').click()
+      await page.locator('.sh-board__column .dc-card[data-id="dcr-1"]').click()
       await page.locator('.dc-detail-modal').getByRole('button', { name: 'Изменить' }).click()
       const edit = await labels(page)
       for (const work of ['Исполнители', 'Срок', 'Метки', 'Объект']) assert.ok(edit.includes(work), `${work}: ${edit.join(' | ')}`)
@@ -256,7 +256,7 @@ describe('Заявки на проверку ДП/ДС: создание рук�
     const { page, errors, close } = await open('&canEdit=0&scope=obj-2&asRole=construction_manager')
     try {
       assert.equal(await page.getByRole('button', { name: '+ Новая заявка' }).count(), 0)
-      assert.equal(await page.locator('.dc-column-add').count(), 0)
+      assert.equal(await page.locator('.sh-board__btn--accent').count(), 0)
       assert.deepEqual(errors, [])
     } finally { await close() }
   })

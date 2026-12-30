@@ -158,8 +158,8 @@ describe('Договоры и ДС: страница-хаб', { skip: !launch &&
       assert.equal(await tabCount(page, 'В работе'), shown.dc)
 
       await page.evaluate(() => window.__navigate('/doc-check-requests'))
-      await page.locator('.dc-column-head').first().waitFor({ timeout: 120000 })
-      const column = (title) => page.locator('.dc-column-head', { hasText: title }).locator('.dc-column-count').first().innerText()
+      await page.locator('.sh-board__head').first().waitFor({ timeout: 120000 })
+      const column = (title) => page.locator('.sh-board__head', { hasText: title }).locator('.sh-board__count').first().innerText()
       assert.equal(Number(await column('Новые заявки')), shown.checkNew)
       assert.equal(Number(await column('В работе')), shown.checkWork)
       assert.deepEqual(errors, [])

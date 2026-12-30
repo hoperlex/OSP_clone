@@ -112,7 +112,7 @@ describe('Заключение ДП: страницы', { skip: !launch && 'Не
   const fresh = (page) => page.evaluate(() => window.__fakeDb.doc_check_requests.filter((r) => !/^dcr-(\d+|dpc-\d+)$/.test(r.id)))
 
   it('доска: «Заключение ДП» — светло-фиолетовая карточка с типом в заголовке, обычная — нет; фильтр «Тип» и реестр', async () => {
-    const { page, errors, close } = await open('/doc-check-requests', '', { ready: '.dc-board' })
+    const { page, errors, close } = await open('/doc-check-requests', '', { ready: '.sh-board' })
     try {
       const dpc = page.locator('.dc-card[data-id="dcr-dpc-2"]')
       await dpc.waitFor()
@@ -125,7 +125,7 @@ describe('Заключение ДП: страницы', { skip: !launch && 'Не
       assert.ok(b > g && r > g, `фиолетовый оттенок: ${dpcBg}`)
       assert.doesNotMatch(await page.locator('.dc-card[data-id="dcr-1"]').getAttribute('class'), /is-dp-conclusion/)
       // Перенесённые — в «Новых заявках».
-      const column = page.locator('.dc-column', { has: page.locator('.dc-column-title', { hasText: 'Новые заявки' }) })
+      const column = page.locator('.sh-board__column', { has: page.locator('.sh-board__title', { hasText: 'Новые заявки' }) })
       await column.locator('.dc-card[data-id="dcr-dpc-1"]').waitFor()
 
       await page.getByRole('group', { name: 'Вид' }).getByRole('button', { name: 'Реестр', exact: true }).click()
@@ -137,7 +137,7 @@ describe('Заключение ДП: страницы', { skip: !launch && 'Не
   })
 
   it('форма доски: шесть типов; подающий выбрал заключение договора подряда — без понятийного соглашения не создать, контрагент не нужен', async () => {
-    const { page, errors, dialogs, close } = await open('/doc-check-requests', CREATOR, { ready: '.dc-board' })
+    const { page, errors, dialogs, close } = await open('/doc-check-requests', CREATOR, { ready: '.sh-board' })
     try {
       await page.getByRole('button', { name: '+ Новая заявка' }).click()
       assert.equal(await form(page).locator('.dc-type-opt').count(), 6)
@@ -284,7 +284,7 @@ describe('Заключение ДП: страницы', { skip: !launch && 'Не
   })
 
   it('доска: тендер «Заключения ДП» в окне — ссылкой на карточку тендера; отдел меняет и снимает его в правке', async () => {
-    const { page, errors, dialogs, close } = await open('/doc-check-requests', '&dcDpcTender=1', { ready: '.dc-board' })
+    const { page, errors, dialogs, close } = await open('/doc-check-requests', '&dcDpcTender=1', { ready: '.sh-board' })
     try {
       await page.locator('.dc-card[data-id="dcr-dpc-2"]').click()
       const modal = page.locator('.dc-detail-modal')
@@ -459,9 +459,9 @@ describe('Заключение ДП: страницы', { skip: !launch && 'Не
   })
 
   it('доска: «Заключение ДП» взяли в работу — в истории заявки «Внесена в реестр» с ID договора', async () => {
-    const { page, errors, close } = await open('/doc-check-requests', '&dpRecipient=0', { ready: '.dc-board' })
+    const { page, errors, close } = await open('/doc-check-requests', '&dpRecipient=0', { ready: '.sh-board' })
     try {
-      await page.locator('.dc-column .dc-card[data-id="dcr-dpc-2"]').first().click()
+      await page.locator('.sh-board__column .dc-card[data-id="dcr-dpc-2"]').first().click()
       const modal = page.locator('.dc-detail-modal')
       await modal.waitFor()
       await modal.locator('.dc-status-picker .fdrop-trigger').click()
@@ -478,7 +478,7 @@ describe('Заключение ДП: страницы', { skip: !launch && 'Не
   })
 
   it('получатели окна — у администратора на доске: добавить и убрать; у остальных кнопки нет', async () => {
-    const { page, errors, close } = await open('/doc-check-requests', '', { ready: '.dc-board' })
+    const { page, errors, close } = await open('/doc-check-requests', '', { ready: '.sh-board' })
     try {
       await page.getByRole('button', { name: 'Окно «Заключение договора»' }).click()
       const d = page.locator('.dpr-dialog')
@@ -494,7 +494,7 @@ describe('Заключение ДП: страницы', { skip: !launch && 'Не
       await d.waitFor({ state: 'detached' })
       assert.deepEqual(errors, [])
     } finally { await close() }
-    const other = await open('/doc-check-requests', CREATOR, { ready: '.dc-board' })
+    const other = await open('/doc-check-requests', CREATOR, { ready: '.sh-board' })
     try {
       assert.equal(await other.page.getByRole('button', { name: 'Окно «Заключение договора»' }).count(), 0)
     } finally { await other.close() }

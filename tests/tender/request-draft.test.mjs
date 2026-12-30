@@ -15,8 +15,8 @@ const QUESTION = 'Сообщение в обсуждении не отправл
 const FAILED = 'Не удалось отправить сообщение: нет права'
 const DENIED = { code: '42501', message: 'нет права' }
 
-const DP = { route: '/doc-check-requests', extra: '&docCheck=1', board: '.dc-column .dc-card', table: 'doc_check_request_comments',
-  card: (id) => `.dc-column .dc-card[data-id="${id}"]`, window: '.dc-detail-modal', category: 'doc_check_chat' }
+const DP = { route: '/doc-check-requests', extra: '&docCheck=1', board: '.sh-board__column .dc-card', table: 'doc_check_request_comments',
+  card: (id) => `.sh-board__column .dc-card[data-id="${id}"]`, window: '.dc-detail-modal', category: 'doc_check_chat' }
 const DS = { route: '/dc-requests', extra: '&dcStats=1&dcBoard=1&docCheckMd=1&shell=1&dcTalk=1', board: '.dcb-board .dc-card',
   table: 'dc_request_comments', card: (id) => `.dcb-board .dc-card[data-id="${id}"] .dc-card-title`, window: '.dcb-window', category: 'dc_request_chat' }
 
