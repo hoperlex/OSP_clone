@@ -220,10 +220,16 @@ describe('Окно заявки на проверку ДП/ДС в браузе�
     try {
       await page.goto(`${stand.url}?route=/doc-check-requests&docCheck=1&latency=0&docCheckMany=120`)
       await page.locator('.sh-board').waitFor({ timeout: 120000 })
-      await page.waitForFunction(() => document.querySelectorAll('.dc-card').length > 120)
+      // Заявок на доске больше 120, а в колонке — первые двадцать.
+      await page.waitForFunction(() => [...document.querySelectorAll('.sh-board__count')].reduce((sum, el) => sum + Number(el.textContent), 0) > 120)
       await page.waitForTimeout(500) // догрузка счётчиков и справочников
+      const shown = await page.locator('.dc-card').count()
       const rendered = await page.evaluate(() => window.__cardRenders)
-      assert.ok(rendered > 100, `счётчик работает: при загрузке отрисовано ${rendered}`)
+      assert.ok(shown > 40 && rendered >= shown, `счётчик работает: при загрузке отрисовано ${rendered} из ${shown}`)
+      // «dcr-3» — дальше двадцатой в своей колонке: показывается ещё одна порция.
+      await page.locator('.sh-board__column[data-column="in_progress"] .sh-board__more').click()
+      await page.locator('.dc-card[data-id="dcr-3"]').waitFor()
+      await page.waitForTimeout(300)
 
       await page.evaluate(() => { window.__cardRenders = 0 })
       const modal = await openCard(page, 'dcr-3')
