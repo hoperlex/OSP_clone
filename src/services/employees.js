@@ -42,3 +42,8 @@ export function employeeName(map, userId, fallback = 'Не назначен') {
   const e = map.get(userId)
   return e?.display_name || e?.full_name || e?.email || 'Пользователь удалён'
 }
+
+// Исполнители для кружков (components/requests/Avatars.jsx).
+export function assigneePeople(ids, map) {
+  return ids.map(id => ({ key: id, name: employeeName(map, id) }))
+}

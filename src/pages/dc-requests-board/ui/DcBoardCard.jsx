@@ -1,8 +1,7 @@
 import { memo } from 'react'
+import RequestCard, { CardFiles, CardWhere } from '../../../components/requests/RequestCard'
+import Avatars from '../../../components/requests/Avatars'
 import DiscussionCounter from '../../../components/discussion/DiscussionCounter'
-import PaperclipIcon from '../../../components/icons/PaperclipIcon'
-import { IconMore } from '../../../components/icons/ActionIcons'
-import { avatarTone, createdShort, fmtDocDate, initials } from '../../../utils/docCheckHelpers'
 import { amountDelta } from '../../../utils/dcRequestAmounts'
 import { formatAmount } from '../../../utils/money'
 import { BOARD_SETS, columnOf } from '../model/board'
@@ -33,39 +32,24 @@ function Sum({ req }) {
 // наборы, что есть в базе), кроме того, по которому сейчас стоят колонки. Остальное — в окне заявки по щелчку.
 // titleProps — пометка названия для доски: на него встаёт фокус, и за него тащат. onMenu(кнопка «⋮») открывает меню.
 function DcBoardCard({ req, setKey, title, respKey, respName, filesCount, messages, unread, canMove, tracks, onOpen, onMenu, titleProps }) {
-  const created = createdShort(req.created_at)
   const done = setKey === 'stage' && req.status === 'completed'
   const otherSets = tracks.filter(key => key !== setKey)
-  const classes = ['dc-card', 'dcb-card', canMove && 'is-movable', done && 'is-done'].filter(Boolean).join(' ')
   return (
-    <article className={classes} data-id={req.id} onClick={() => onOpen(req.id)}>
-      <div className="dc-card-main">
-        <button type="button" className="dc-card-title" {...titleProps}>
-          <span className="dc-card-name">{title}</span>
-          {req.works_description && <span className="dc-card-notes"> {req.works_description}</span>}
-        </button>
-        <button
-          type="button" className="dc-card-more" aria-label="Действия с заявкой" title="Действия"
-          onClick={(e) => { e.stopPropagation(); onMenu(e.currentTarget) }}
-        ><IconMore size={16} /></button>
-      </div>
-      <div className="dc-card-foot">
-        <div className="dc-card-chips">
-          <span className="dc-card-where">
-            <span className="dc-chip dc-chip--id" title="Номер заявки">№ {req.requestNo}</span>
-            <span className="dc-chip dc-chip--object" title={req.objects?.name || 'Объект не указан'}>{req.objects?.name || 'Без объекта'}</span>
-            {created && <span className="dc-chip dc-chip--created" title={`Создана: ${fmtDocDate(req.created_at)}`}>{created}</span>}
-          </span>
-          {filesCount > 0 && <span className="dc-count" title="Файлы заявки"><PaperclipIcon size={12} />{filesCount}</span>}
+    <RequestCard
+      id={req.id} className="dcb-card" movable={canMove} done={done} onOpen={onOpen} titleProps={titleProps} onMenu={onMenu}
+      title={<><span className="dc-card-name">{title}</span>{req.works_description && <span className="dc-card-notes"> {req.works_description}</span>}</>}
+      chips={(
+        <>
+          <CardWhere
+            number={<>№ {req.requestNo}</>} numberTitle="Номер заявки"
+            object={req.objects?.name} createdAt={req.created_at} createdTitle="Создана"
+          />
+          <CardFiles count={filesCount} />
           <DiscussionCounter messages={messages} unread={unread} />
-        </div>
-        {respName && (
-          <span className="dc-avatars" title={`Ответственный: ${respName}`}>
-            <span className={`dc-avatar dc-avatar--t${avatarTone(respKey)}`} aria-hidden="true">{initials(respName)}</span>
-            <span className="ui-sr-only">Ответственный: {respName}</span>
-          </span>
-        )}
-      </div>
+        </>
+      )}
+      people={<Avatars people={respName ? [{ key: respKey, name: respName }] : []} label="Ответственный" titled />}
+    >
       <Sum req={req} />
       {otherSets.length > 0 && (
         <div className="dcb-tracks">
@@ -79,7 +63,7 @@ function DcBoardCard({ req, setKey, title, respKey, respName, filesCount, messag
           })}
         </div>
       )}
-    </article>
+    </RequestCard>
   )
 }
 

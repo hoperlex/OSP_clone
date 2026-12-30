@@ -12,9 +12,10 @@ import DocCheckFiles from './DocCheckFiles'
 import DocCheckLarix from './DocCheckLarix'
 import DocCheckAiAnalysis from './DocCheckAiAnalysis'
 import DocCheckStatusField from './DocCheckStatusField'
+import { Avatar } from '../requests/Avatars'
 import { IconLink } from '../icons/ActionIcons'
 import { IconUser } from '../icons/ToolbarIcons'
-import { employeeName } from '../../services/employees'
+import { assigneePeople, employeeName } from '../../services/employees'
 import { docCheckTalk, fetchRequestAuthor, takePrefetched } from '../../services/docCheckCard'
 import { safeHttpUrl } from '../../utils/publicTenders'
 import {
@@ -27,14 +28,12 @@ import {
   FIELD_LABEL,
   assigneeStaffOptions,
   availableStatuses,
-  avatarTone,
   cardTitle,
   dueState,
   fmtDocDate,
   fmtDocDateTime as fmtDateTime,
   fileCategoryLabel,
   formatBytes,
-  initials,
   isDpConclusion,
   postedChatFileIds,
   psdcStaffOptions,
@@ -264,7 +263,7 @@ export default function DocCheckDetailModal({
   const counterpartyName = cp ? cpLabel(cp) : (request.counterparties?.name || '—')
   const due = dueState(request)
   const shownIds = shownAssigneeIds(request, employees)
-  const people = shownIds.map(id => ({ key: id, name: employeeName(employees, id), tone: avatarTone(id) }))
+  const people = assigneePeople(shownIds, employees)
   const statuses = availableStatuses(hasBoardFields)
   const mail = safeHttpUrl(request.email_link)
   const isDeleted = !!request.deleted_at
@@ -409,7 +408,7 @@ export default function DocCheckDetailModal({
                         <ul className="dc-detail-people">
                           {people.map(p => (
                             <li key={p.key}>
-                              <span className={`dc-avatar dc-avatar--t${p.tone}`} aria-hidden="true">{initials(p.name)}</span>
+                              <Avatar id={p.key} name={p.name} />
                               <span className="dc-person-name">{p.name}</span>
                             </li>
                           ))}
@@ -441,9 +440,7 @@ export default function DocCheckDetailModal({
                       {psdcId ? (
                         <ul className="dc-detail-people">
                           <li>
-                            <span className={`dc-avatar dc-avatar--t${avatarTone(psdcId)}`} aria-hidden="true">
-                              {initials(employeeName(employees, psdcId))}
-                            </span>
+                            <Avatar id={psdcId} name={employeeName(employees, psdcId)} />
                             <span className="dc-person-name">{employeeName(employees, psdcId)}</span>
                             <span className="dc-person-role">экономист ОСП</span>
                           </li>

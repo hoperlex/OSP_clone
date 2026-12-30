@@ -5,7 +5,7 @@ import { useRole } from '../contexts/RoleContext'
 import DocCheckBoard from '../components/doccheck/DocCheckBoard'
 import DocCheckFormModal from '../components/doccheck/DocCheckFormModal'
 import DocCheckDetailModal from '../components/doccheck/DocCheckDetailModal'
-import DocCheckAvatars from '../components/doccheck/DocCheckAvatars'
+import Avatars from '../components/requests/Avatars'
 import DocCheckCardCounts from '../components/doccheck/DocCheckCardCounts'
 import DpRecipientsModal from '../components/dpRequests/DpRecipientsModal'
 import FilterDropdown from '../components/FilterDropdown'
@@ -21,7 +21,7 @@ import { fetchPickerCounterparties } from '../services/counterpartyPicker'
 import { useFormerNames } from '../hooks/useFormerNames'
 import { chunkList } from '../utils/inChunks'
 import { renumberedText } from '../utils/contractNumberSave'
-import { employeeName, employeesById, fetchEmployees } from '../services/employees'
+import { assigneePeople, employeeName, employeesById, fetchEmployees } from '../services/employees'
 import { docCheckTalk, fetchDeletions, prefetchCard } from '../services/docCheckCard'
 import useDiscussionBoard from '../components/discussion/useDiscussionBoard'
 import { createDocCheckRequest, failedFilesText, loadPickerTenders } from '../services/docCheckRequests'
@@ -108,7 +108,7 @@ function RowAssignees({ request, employees }) {
   if (!ids.length) return '—'
   return (
     <span className="dc-row-people">
-      <DocCheckAvatars ids={ids} employees={employees} />
+      <Avatars people={assigneePeople(ids, employees)} label="Исполнители" />
       <span>{ids.map(id => employeeName(employees, id)).join(', ')}</span>
     </span>
   )

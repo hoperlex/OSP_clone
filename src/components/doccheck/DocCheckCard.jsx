@@ -1,12 +1,12 @@
 import { memo } from 'react'
-import PaperclipIcon from '../icons/PaperclipIcon'
 import { IconTag } from '../icons/ToolbarIcons'
-import { IconCalendar, IconCheck, IconMore } from '../icons/ActionIcons'
-import DocCheckAvatars from './DocCheckAvatars'
+import { IconCalendar } from '../icons/ActionIcons'
+import RequestCard, { CardFiles, CardWhere } from '../requests/RequestCard'
+import Avatars from '../requests/Avatars'
 import DocCheckCardCounts from './DocCheckCardCounts'
+import { assigneePeople } from '../../services/employees'
 import {
   CLOSED_DOC_CHECK_STATUSES,
-  createdShort,
   docTitle,
   dueShort,
   dueState,
@@ -30,68 +30,37 @@ const DUE_TITLE = {
 // исполнителей. Цвета и приоритета нет (18.11.2026, решение пользователя). Остальное — в карточке заявки по щелчку.
 // Заявка на заключение договора (любого) — светло-фиолетовая карточка, тип — в строке документа (19.11.2026, решение пользователя).
 // titleProps — пометка названия для доски: на него встаёт фокус, и за него тащат. onMenu(кнопка «⋮») открывает меню.
+// Каркас — общий с «Заявками на ДС» (requests/RequestCard.jsx).
 function DocCheckCard({ request, employees, canEdit, onOpen, onToggleDone, onMenu, titleProps }) {
   const done = CLOSED_DOC_CHECK_STATUSES.has(request.status)
   const due = dueState(request)
-  const created = createdShort(request.created_at)
   const counterparty = request.counterparties?.name
   const doc = docTitle(request)
   const classes = [
-    'dc-card',
     isConclusion(request) ? 'is-dp-conclusion' : '',
-    canEdit ? 'is-movable' : '',
-    done ? 'is-done' : '',
     due === 'overdue' ? 'is-overdue' : '',
   ].filter(Boolean).join(' ')
 
   return (
-    <article
-      className={classes}
-      data-id={request.id}
-      onClick={() => onOpen(request.id)}
-    >
-      <div className="dc-card-main">
-        {canEdit ? (
-          <button
-            type="button"
-            className="dc-card-check"
-            aria-label={done ? 'Вернуть в работу' : 'Завершить'}
-            title={done ? 'Вернуть в работу' : 'Завершить'}
-            onClick={(e) => { e.stopPropagation(); onToggleDone(request) }}
-          >{done && <IconCheck size={11} />}</button>
-        ) : (
-          <span className="dc-card-check is-static" aria-hidden="true">{done && <IconCheck size={11} />}</span>
-        )}
-        <button type="button" className="dc-card-title dc-card-lines" {...titleProps}>
+    <RequestCard
+      id={request.id} className={classes} movable={canEdit} done={done} onOpen={onOpen}
+      withDone onToggleDone={canEdit ? () => onToggleDone(request) : null}
+      titleClassName="dc-card-lines" titleProps={titleProps} onMenu={canEdit ? onMenu : null}
+      title={(
+        <>
           <span className="dc-card-name" title={counterparty || undefined}>
             {counterparty || 'Без контрагента'}
           </span>
           <span className="dc-card-doc" title={doc}>{doc}</span>
-        </button>
-        {canEdit && (
-          <button
-            type="button"
-            className="dc-card-more"
-            aria-label="Действия с заявкой"
-            title="Действия"
-            onClick={(e) => { e.stopPropagation(); onMenu(e.currentTarget) }}
-          ><IconMore size={16} /></button>
-        )}
-      </div>
-
-      <div className="dc-card-foot">
-        <div className="dc-card-chips">
-          <span className="dc-card-where">
-            {request.request_number != null && (
-              <span className="dc-chip dc-chip--id" title="Номер заявки — не меняется; поиск: «ID 123»">{requestIdLabel(request)}</span>
-            )}
-            <span className="dc-chip dc-chip--object" title={request.objects?.name || 'Объект не указан'}>
-              {request.objects?.name || 'Без объекта'}
-            </span>
-            {created && (
-              <span className="dc-chip dc-chip--created" title={`Дата добавления: ${fmtDocDate(request.created_at)}`}>{created}</span>
-            )}
-          </span>
+        </>
+      )}
+      chips={(
+        <>
+          <CardWhere
+            number={request.request_number != null ? requestIdLabel(request) : null}
+            numberTitle="Номер заявки — не меняется; поиск: «ID 123»"
+            object={request.objects?.name} createdAt={request.created_at} createdTitle="Дата добавления"
+          />
           {(request.labels || []).map(l => (
             <span key={l} className="dc-chip dc-chip--label" title={`Метка: ${l}`}>
               <IconTag size={11} />{l}
@@ -102,14 +71,12 @@ function DocCheckCard({ request, employees, canEdit, onOpen, onToggleDone, onMen
               <IconCalendar size={11} />{dueShort(request.due_date)}
             </span>
           )}
-          {request.docsCount > 0 && (
-            <span className="dc-count" title="Файлы заявки"><PaperclipIcon size={12} />{request.docsCount}</span>
-          )}
+          <CardFiles count={request.docsCount} />
           <DocCheckCardCounts request={request} />
-        </div>
-        <DocCheckAvatars ids={shownAssigneeIds(request, employees)} employees={employees} />
-      </div>
-    </article>
+        </>
+      )}
+      people={<Avatars people={assigneePeople(shownAssigneeIds(request, employees), employees)} label="Исполнители" />}
+    />
   )
 }
 

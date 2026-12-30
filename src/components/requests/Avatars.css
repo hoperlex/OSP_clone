@@ -1,0 +1,27 @@
+/* Кружки людей заявки (Avatars.jsx): инициалы белым на тёмном тоне (контраст ≥ 4,5:1), цвет — от id человека. */
+.dc-avatars { flex-shrink: 0; display: inline-flex; align-items: center; }
+.dc-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  border: 2px solid var(--bg-secondary);
+  border-radius: 50%;
+  background: #475569;
+  color: #fff;
+  font-size: 0.625rem;
+  font-weight: var(--ui-semibold);
+  letter-spacing: 0.02em;
+}
+.dc-avatar + .dc-avatar { margin-left: -0.25rem; }
+.dc-avatar--t0 { background: #b91c1c; }
+.dc-avatar--t1 { background: #c2410c; }
+.dc-avatar--t2 { background: #a16207; }
+.dc-avatar--t3 { background: #15803d; }
+.dc-avatar--t4 { background: #0f766e; }
+.dc-avatar--t5 { background: #1d4ed8; }
+.dc-avatar--t6 { background: #6d28d9; }
+.dc-avatar--t7 { background: #be185d; }
+.dc-avatar--t8 { background: #475569; }
+.dc-avatar--more { background: var(--bg-tertiary); color: var(--text-secondary); }
