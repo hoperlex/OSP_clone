@@ -168,9 +168,10 @@ function Board({
       if (!box || e.button !== 0 || e.pointerType !== 'mouse' || stopGesture.current || e.target.closest(OUTSIDE_CONTROLS)) return
       if (box.scrollWidth > box.clientWidth) stopGesture.current = panByDrag(e, box, endGesture)
     },
-    // Фокус на название карточки, а нет её на экране — на доску. Прежнюю карточку доска больше не догоняет.
+    // Фокус на название карточки, а нет её на экране — на доску. Другую карточку доска больше не догоняет; за этой же
+    // (вернулись из её окна, а перенос ещё пишется) следит и дальше: откажет сервер — фокус вернётся с ней.
     focusCard(id) {
-      followed.current = null
+      if (followed.current !== String(id)) followed.current = null
       const title = titleOf(String(id))
       const target = title?.offsetParent ? title : boardRef.current
       target?.focus({ preventScroll: true })

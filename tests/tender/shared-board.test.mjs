@@ -780,6 +780,17 @@ describe('Доска src/shared/ui/board на стенде /__shared-ui', { skip
     assert.equal(await focused(page), 'доска')
   }))
 
+  it('focusCard той же карточки слежения не снимает: перенос приходит позже — фокус идёт за ней', () => open(async (page) => {
+    await sent(page, 1)
+    await page.evaluate(() => window.__boardDemo.board().focusCard(1))
+    assert.equal(await focused(page), 'название 1')
+    await change(page, 'move', 1, 'work')
+    assert.equal(await focused(page), 'название 1')
+    // Отказ: карточка возвращается — фокус снова с ней.
+    await change(page, 'move', 1, 'queue')
+    assert.equal(await focused(page), 'название 1')
+  }))
+
   it('ушли на другую карточку, открыли, окно закрыли, а карточки уже нет — фокус к прежней не прыгает', () => open(async (page) => {
     await moveFirstByKeys(page)
     await tabTo(page, title(page, 105), 'Shift+Tab')
@@ -828,11 +839,11 @@ describe('Доска src/shared/ui/board на стенде /__shared-ui', { skip
     assert.equal(await focused(page), 'название 1')
   }))
 
-  it('обводка фокуса и внутри раздела .ui-work своя: у доски и полосы внутрь, у кнопок на 1px', () => open(async (page) => {
+  it('обводка фокуса и внутри раздела .ui-work своя: у доски и полосы внутрь, у кнопок наружу', () => open(async (page) => {
     await flag(page, 'uiWork', true)
     for (const [selector, offset] of [
       ['.sh-board', '-2px'], ['.sh-board__expand', '-2px'],
-      ['[data-column="work"] .sh-board__collapse', '1px'], ['[data-column="queue"] .sh-board__more', '1px'],
+      ['[data-column="work"] .sh-board__collapse', '2px'], ['[data-column="queue"] .sh-board__more', '2px'],
     ]) {
       // :focus-visible — только после клавиатуры.
       await page.keyboard.press('Tab')
