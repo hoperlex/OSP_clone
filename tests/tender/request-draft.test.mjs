@@ -12,7 +12,11 @@ import { startStand, browserLaunchOptions, REPO } from './lib/stand.mjs'
 
 const PDF = (name) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })
 const QUESTION = 'Сообщение в обсуждении не отправлено. Закрыть окно без него?'
-const FAILED = 'Не удалось отправить сообщение: нет права'
+// Сообщение о неотправленном называет заявку: окно к этому времени могли закрыть или открыть другое.
+const FAILED = 'Не удалось отправить сообщение по заявке ID 4 (…): нет права'
+const FAILED_DS = 'Не удалось отправить сообщение по заявке № 3 (…): нет права'
+// Название заявки (в скобках) длинное и проверяется отдельно — в сравнении стоит многоточие.
+const unnamed = (text) => text.replace(/ \(.+\):/s, ' (…):')
 const DENIED = { code: '42501', message: 'нет права' }
 
 const DP = { route: '/doc-check-requests', extra: '&docCheck=1', board: '.sh-board__column .dc-card', table: 'doc_check_request_comments',
@@ -31,10 +35,10 @@ async function run(screen, extra, body, { clock = false } = {}) {
   page.setDefaultTimeout(15000)
   if (clock) await page.clock.install()
   const errors = []
-  const view = { page, screen, dialogs: [], answer: true }
+  const view = { page, screen, dialogs: [], titled: [], answer: true }
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()) })
-  page.on('dialog', (d) => { view.dialogs.push(d.message()); (view.answer ? d.accept() : d.dismiss()).catch(() => {}) })
+  page.on('dialog', (d) => { view.titled.push(d.message()); view.dialogs.push(unnamed(d.message())); (view.answer ? d.accept() : d.dismiss()).catch(() => {}) })
   try {
     await page.goto(`${stand.url}?route=${screen.route}&latency=0${screen.extra}${extra}`)
     await page.locator(screen.board).first().waitFor({ timeout: 120000 })
@@ -128,7 +132,7 @@ const sessionFails = (v, on) => v.page.evaluate((fails) => {
 // Проверка вошедшего не отвечает, пока не позовут sessionAnswers().
 const sessionHangs = (v) => v.page.evaluate(() => { window.__fakeSessionGate = new Promise((resolve) => { window.__answerSession = resolve }) })
 const sessionAnswers = (v) => v.page.evaluate(() => { window.__fakeSessionGate = null; window.__answerSession() })
-const NOT_SENT = (kept) => `Сообщение не отправлено: пропала связь или закончился вход. ${kept} — проверьте вход и отправьте ещё раз.`
+const NOT_SENT = (kept) => `Сообщение по заявке ID 4 не отправлено: пропала связь или закончился вход. ${kept} — проверьте вход и отправьте ещё раз.`
 // Дождаться, пока всё начатое после release() отработает.
 const settled = async (v) => {
   await v.page.waitForFunction(() => window.__supabaseStats.active === 0)
@@ -503,6 +507,8 @@ for (const strict of [false, true]) {
         await v.page.waitForFunction(() => !window.__fakeDb.s3_documents.some((d) => d.owner_id === 'dcr-4' && d.doc_category === 'doc_check_chat'))
         await back(v)
         assert.deepEqual(v.dialogs, [FAILED])
+        // Окно закрыто — из сообщения видно, о какой заявке речь: номер и название.
+        assert.match(v.titled[0], /по заявке ID 4 \(.+ \/ .+\):/s)
         await open(v, 'dcr-4')
         await assertDraft(v, 'Первое', ['Акт.pdf'])
         assert.deepEqual(await stored(v, 'dcr-4'), [])
@@ -572,7 +578,7 @@ for (const strict of [false, true]) {
         await release(v)
         // Текст вернулся в поле, пока оно спрятано.
         await v.page.waitForFunction(() => document.querySelector('.dcb-window .dc-inline-add textarea').value !== '')
-        assert.deepEqual(v.dialogs, [FAILED])
+        assert.deepEqual(v.dialogs, [FAILED_DS])
         await win(v).getByRole('tab', { name: 'Общая' }).click()
         await assertDraft(v, 'Раз\nДва\nТри\nЧетыре', [])
         assert.ok(await height() > empty * 1.5, `высота поля ${await height()} при пустом ${empty}`)

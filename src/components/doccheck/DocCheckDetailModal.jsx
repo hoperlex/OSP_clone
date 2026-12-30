@@ -494,6 +494,7 @@ export default function DocCheckDetailModal({
                 onRetry={retryCard}
                 chatFiles={hasChatFields}
                 onFilesSent={markFilesChanged}
+                about={{ number: requestIdLabel(request), title: cardTitle(request) }}
               />
             </aside>
           )}

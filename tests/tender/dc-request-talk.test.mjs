@@ -255,7 +255,7 @@ describe('Обсуждение в окне «Заявки на ДС»', { skip: 
       })
       await modal.getByRole('button', { name: 'Отправить' }).click()
       await page.waitForFunction(() => document.querySelector('.dc-talk .btn-primary')?.textContent === 'Отправить')
-      assert.match(dialogs.at(-1), /Не удалось отправить сообщение: нет права/)
+      assert.match(dialogs.at(-1), /Не удалось отправить сообщение по заявке № \d+ \(.+\): нет права/s)
       await page.waitForFunction(() => !window.__fakeDb.s3_documents.some(d => d.owner_id === 'd3'))
       assert.equal(await field(modal).inputValue(), 'Не дойдёт')
       assert.equal(await modal.locator('.dc-talk-pending-item').count(), 2)

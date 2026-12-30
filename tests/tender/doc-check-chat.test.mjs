@@ -301,7 +301,7 @@ describe('Окно заявки 12.11 в браузере', { skip: !launch && '
       })
       await modal.getByRole('button', { name: 'Отправить' }).click()
       await page.waitForFunction(() => document.querySelector('.dc-talk .btn-primary')?.textContent === 'Отправить')
-      assert.match(dialogs.at(-1), /Не удалось отправить сообщение: нет права/)
+      assert.match(dialogs.at(-1), /Не удалось отправить сообщение по заявке ID \d+ \(.+\): нет права/s)
       await page.waitForFunction(() => !window.__fakeDb.s3_documents.some((d) => d.doc_category === 'doc_check_chat' && d.owner_id === 'dcr-4'))
       assert.equal(await modal.getByRole('textbox', { name: 'Новое сообщение' }).inputValue(), 'Не дойдёт')
       assert.equal(await modal.locator('.dc-talk-pending-item').count(), 2)

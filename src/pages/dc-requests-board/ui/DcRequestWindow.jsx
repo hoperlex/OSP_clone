@@ -40,7 +40,7 @@ function keepTab(e, node) {
 // колонок); history — список изменений, строится только на своей вкладке; initialTab — с какой вкладки открыть. layer — какие окна страницы
 // открыты поверх (правка, итог проверки, файл): пока они есть, это окно выключено (inert), а клавиши и фокус — у верхнего. cardId — заявка
 // окна; returnFocus(cardId) — закрытое, окно возвращает фокус: куда, говорит страница.
-// talk — обсуждение на «Общей» справа: { currentUserId, readMark, refreshKey, onCounts, onSeen, onOpenFile }; null — его
+// talk — обсуждение на «Общей» справа: { currentUserId, readMark, refreshKey, onCounts, onSeen, onOpenFile, about }; null — его
 // нет в базе, и окно прежней ширины. left({ chatFiles, talkReady }) получает файлы, отправленные в обсуждении, и прочитано ли оно.
 // Обсуждение на других вкладках спрятано, но не снято: набранное и выбранные файлы остаются. Пока в нём есть неотправленное (текст,
 // выбранные файлы, идёт отправка), «×» переспрашивает; щелчок мимо и Escape на «Общей» окно не закрывают (набранное на виду), на других
@@ -168,7 +168,7 @@ export default function DcRequestWindow({
                 <Discussion
                   service={dcRequestTalk} requestId={cardId} comments={comments} onCommentsChange={change} currentUserId={talk.currentUserId}
                   unreadAfter={unreadAfter} canWrite state={state} onRetry={retry} chatFiles
-                  onOpenFile={talk.onOpenFile} active={!layer && onGeneral} onDraftChange={onDraftChange}
+                  onOpenFile={talk.onOpenFile} active={!layer && onGeneral} onDraftChange={onDraftChange} about={talk.about}
                 />
               </aside>
             )}

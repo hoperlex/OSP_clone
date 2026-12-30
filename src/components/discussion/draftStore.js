@@ -61,8 +61,9 @@ const whoIsIn = (userId) => auth.getSession().then(({ data }) => {
 }, () => null)
 
 // Отправить черновик: сначала файлы, потом сообщение. Пока идёт отправка, вторая не начинается. userId — чей черновик: перед каждой
-// загрузкой и перед сообщением сверяется с вошедшим, при расхождении всё возвращается в черновик.
-export async function sendDraft(key, { service, requestId, userId, origin, onFilesSent }) {
+// загрузкой и перед сообщением сверяется с вошедшим, при расхождении всё возвращается в черновик. about — какая это заявка
+// ({ number, title }): отказ приходит и после закрытия окна, сообщение называет её.
+export async function sendDraft(key, { service, requestId, userId, origin, onFilesSent, about = {} }) {
   const { text, pending, outgoing } = readDraft(key)
   const body = text.trim()
   if (outgoing || (!body && !pending.length) || body.length > MAX_COMMENT_LENGTH) return
@@ -101,12 +102,14 @@ export async function sendDraft(key, { service, requestId, userId, origin, onFil
     // Вошёл другой — молча: сообщение об ошибке показало бы ему имя чужого файла.
     if (who === 'other') return
     if (who === 'author') {
-      alert('Не удалось отправить сообщение: ' + (err.message || err))
+      const named = [about.number, about.title && `(${about.title})`].filter(Boolean).join(' ')
+      alert(`Не удалось отправить сообщение${named ? ` по заявке ${named}` : ''}: ${err.message || err}`)
       return
     }
-    // Вход закончился или связи нет — перед экраном может быть кто угодно: без имени файла и текста сообщения.
+    // Вход закончился или связи нет — перед экраном может быть кто угодно: без имени файла и текста сообщения, заявка — только номером.
     const kept = pending.length ? (body ? 'Текст и файлы сохранены' : 'Файлы сохранены') : 'Текст сохранён'
-    alert(`Сообщение не отправлено: пропала связь или закончился вход. ${kept} — проверьте вход и отправьте ещё раз.`)
+    const numbered = about.number ? ` по заявке ${about.number}` : ''
+    alert(`Сообщение${numbered} не отправлено: пропала связь или закончился вход. ${kept} — проверьте вход и отправьте ещё раз.`)
     return
   }
   write(key, { outgoing: null })

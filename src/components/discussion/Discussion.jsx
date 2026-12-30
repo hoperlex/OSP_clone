@@ -19,6 +19,7 @@ import './discussion.css'
 //   onOpenFile — просмотр файла открывает хозяин (по умолчанию — сам компонент, внутри себя);
 //   active — false, пока поверх окна открыто другое: вставка Ctrl+V тогда не сюда;
 //   onDraftChange(true | false) — есть ли неотправленное: текст, выбранные файлы или идущая отправка.
+//   about — какая это заявка ({ number, title }): её называет сообщение о неотправленном.
 //
 // Обсуждение заявки — по образцу обсуждения задачи: автор, время, текст; свои сообщения прижаты вправо. Написать может
 // любой, кто видит раздел. Автора и время ставит база, поэтому подделать их нельзя; сообщения только добавляются.
@@ -201,7 +202,7 @@ const TalkMessages = memo(function TalkMessages({ comments, currentUserId, unrea
 
 export default function Discussion({
   service, requestId, comments, onCommentsChange, currentUserId, unreadAfter = Number.POSITIVE_INFINITY, canWrite, state, onRetry,
-  chatFiles = false, onFilesSent, onOpenFile = null, active = true, onDraftChange = null,
+  chatFiles = false, onFilesSent, onOpenFile = null, active = true, onDraftChange = null, about = undefined,
 }) {
   const key = draftKey(currentUserId, requestId)
   const { text, pending, outgoing } = useDraft(key)
@@ -304,7 +305,7 @@ export default function Discussion({
   }
 
   // onCommentsChange — он же метка этого окна: своё сообщение дописывает оно, другие перечитывают (useDiscussion).
-  const send = () => sendDraft(key, { service, requestId, userId: currentUserId, origin: onCommentsChange, onFilesSent })
+  const send = () => sendDraft(key, { service, requestId, userId: currentUserId, origin: onCommentsChange, onFilesSent, about })
 
   // Файл можно бросить в любое место панели; брошенный мимо — не уводит страницу (окно заявки ловит и его).
   const dropProps = canAttach ? {

@@ -3387,7 +3387,7 @@ function DcRequestsPage() {
         history={<DcHistory requestId={req.id} revision={historyRev} />}
         talk={talk.ready ? {
           currentUserId: user?.id, readMark: talk.markOf(req.id), refreshKey: talk.refreshKey, onCounts: talk.onCounts, onSeen: talk.onSeen,
-          onOpenFile: setPreviewDoc,
+          onOpenFile: setPreviewDoc, about: { number: `№ ${req.requestNo}`, title: titleOf(req) },
         } : null}
         left={({ chatFiles, talkReady }) => (
           <>
