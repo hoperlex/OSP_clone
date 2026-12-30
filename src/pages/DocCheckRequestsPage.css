@@ -11,16 +11,28 @@
 
 /* Цвет статуса — переменная: ею красятся полоса колонки, плашка статуса и точка пункта меню. От «новой» к
    «завершено» — от серого к зелёному; «ожидаем скан» янтарный (работа формально закрыта, но не совсем); «нет визы ИВ» (перед
-   «новыми») — красный: заявка стоит, пока нет визы; «отмена заявки» (самая левая) — тёплый серый: работы по ней нет. */
-.dcs-cancelled { --dcs: #a8a29e; }
-.dcs-no-visa { --dcs: #dc2626; }
-.dcs-new { --dcs: #64748b; }
-.dcs-progress { --dcs: #f59e0b; }
-.dcs-edo { --dcs: #0ea5e9; }
-.dcs-signal { --dcs: #8b5cf6; }
-.dcs-accounting { --dcs: #ec4899; }
-.dcs-done { --dcs: #16a34a; }
-.dcs-scan { --dcs: #b45309; }
+   «новыми») — красный: заявка стоит, пока нет визы; «отмена заявки» (самая левая) — тёплый серый: работы по ней нет.
+   Сами цвета — на :root под именами классов: колонке общей доски цвет передаётся значением (var(--dcs-new)). */
+:root {
+  --dcs-cancelled: #a8a29e;
+  --dcs-no-visa: #dc2626;
+  --dcs-new: #64748b;
+  --dcs-progress: #f59e0b;
+  --dcs-edo: #0ea5e9;
+  --dcs-signal: #8b5cf6;
+  --dcs-accounting: #ec4899;
+  --dcs-done: #16a34a;
+  --dcs-scan: #b45309;
+}
+.dcs-cancelled { --dcs: var(--dcs-cancelled); }
+.dcs-no-visa { --dcs: var(--dcs-no-visa); }
+.dcs-new { --dcs: var(--dcs-new); }
+.dcs-progress { --dcs: var(--dcs-progress); }
+.dcs-edo { --dcs: var(--dcs-edo); }
+.dcs-signal { --dcs: var(--dcs-signal); }
+.dcs-accounting { --dcs: var(--dcs-accounting); }
+.dcs-done { --dcs: var(--dcs-done); }
+.dcs-scan { --dcs: var(--dcs-scan); }
 
 .dc-header-actions { display: flex; align-items: center; gap: 0.375rem; flex-wrap: wrap; }
 

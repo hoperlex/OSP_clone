@@ -8,7 +8,6 @@ import DocCheckDetailModal from '../components/doccheck/DocCheckDetailModal'
 import DocCheckAvatars from '../components/doccheck/DocCheckAvatars'
 import DocCheckCardCounts from '../components/doccheck/DocCheckCardCounts'
 import DpRecipientsModal from '../components/dpRequests/DpRecipientsModal'
-import { panByDrag } from '../components/doccheck/boardGestures'
 import FilterDropdown from '../components/FilterDropdown'
 import IconTile from '../components/IconTile'
 import { Segmented } from '../shared/ui/segmented'
@@ -100,9 +99,6 @@ function readStored(key, fallback) {
 function writeStored(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* приватный режим */ }
 }
-
-// Что в шапке нажимается само и не двигает доску.
-const HEAD_CONTROLS = 'button, a, input, select, textarea, label, .fdrop, [role="menu"], [role="listbox"], [role="dialog"]'
 
 const sameCounts = (a, b) => a.size === b.size && [...b].every(([id, n]) => a.get(id) === n)
 
@@ -629,16 +625,10 @@ export default function DocCheckRequestsPage() {
   const showBoard = view === 'board' && mode === 'active'
 
   // Шапка над доской (название, поиск, фильтры) тоже двигает доску: нажать мышью на свободное место и вести влево-вправо
-  // (11.11.2026, просьба пользователя). Кнопки, поля и списки работают как обычно. Тот же жест, что на самой доске.
-  const pageRef = useRef(null)
-  const headPan = useRef(null)
-  const panFromHead = useCallback((e) => {
-    if (!showBoard || e.button !== 0 || e.pointerType !== 'mouse' || headPan.current || e.target.closest(HEAD_CONTROLS)) return
-    const box = pageRef.current?.querySelector(':scope > .dc-board')
-    if (!box || box.scrollWidth <= box.clientWidth) return
-    headPan.current = panByDrag(e, box, () => { headPan.current = null })
-  }, [showBoard])
-  useEffect(() => () => headPan.current?.(), [])
+  // (11.11.2026, просьба пользователя). Кнопки, поля и списки работают как обычно. Тот же жест, что на самой доске; в реестре
+  // доски нет — и тянуть нечего.
+  const boardRef = useRef(null)
+  const panFromHead = useCallback((e) => boardRef.current?.panFrom(e), [])
 
   // Нажали на заявку (карточку доски, строку реестра) — переписка и файлы окна читаются уже сейчас, пока кнопку не отпустили
   // (13.11.2026: «окно медленно открывается»). Отметка «готово» и меню карточки окно не открывают — им чтение не нужно.
@@ -807,7 +797,7 @@ export default function DocCheckRequestsPage() {
   if (loading) return <div className="loading">Загрузка...</div>
 
   return (
-    <div ref={pageRef} className={`doc-check-page ui-work${showBoard ? ' is-board' : ''}`} onPointerDownCapture={prefetchOnPress}>
+    <div className={`doc-check-page ui-work${showBoard ? ' is-board' : ''}`} onPointerDownCapture={prefetchOnPress}>
       {/* Шапка — две низкие строки (решение пользователя 03.11.2026: больше заявок на экране): название, вид, поиск и
           действия; под ними фильтры. */}
       <div className="page-header dc-head" onPointerDown={panFromHead}>
@@ -929,6 +919,7 @@ export default function DocCheckRequestsPage() {
 
       {showBoard ? (
         <DocCheckBoard
+          ref={boardRef}
           requests={visible}
           employees={employees}
           canEdit={canEditSection}

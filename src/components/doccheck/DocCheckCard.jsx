@@ -29,7 +29,8 @@ const DUE_TITLE = {
 // заявки), внизу номер заявки (ID, с 20270123), объект, дата добавления и метки, срок, файлы, сообщения, письмо и кружки
 // исполнителей. Цвета и приоритета нет (18.11.2026, решение пользователя). Остальное — в карточке заявки по щелчку.
 // Заявка на заключение договора (любого) — светло-фиолетовая карточка, тип — в строке документа (19.11.2026, решение пользователя).
-function DocCheckCard({ request, employees, canEdit, onOpen, onToggleDone, onMenu }) {
+// titleProps — пометка названия для доски: на него встаёт фокус, и за него тащат. onMenu(кнопка «⋮») открывает меню.
+function DocCheckCard({ request, employees, canEdit, onOpen, onToggleDone, onMenu, titleProps }) {
   const done = CLOSED_DOC_CHECK_STATUSES.has(request.status)
   const due = dueState(request)
   const created = createdShort(request.created_at)
@@ -61,7 +62,7 @@ function DocCheckCard({ request, employees, canEdit, onOpen, onToggleDone, onMen
         ) : (
           <span className="dc-card-check is-static" aria-hidden="true">{done && <IconCheck size={11} />}</span>
         )}
-        <button type="button" className="dc-card-title dc-card-lines">
+        <button type="button" className="dc-card-title dc-card-lines" {...titleProps}>
           <span className="dc-card-name" title={counterparty || undefined}>
             {counterparty || 'Без контрагента'}
           </span>
@@ -73,7 +74,7 @@ function DocCheckCard({ request, employees, canEdit, onOpen, onToggleDone, onMen
             className="dc-card-more"
             aria-label="Действия с заявкой"
             title="Действия"
-            onClick={(e) => { e.stopPropagation(); onMenu(request, e.currentTarget) }}
+            onClick={(e) => { e.stopPropagation(); onMenu(e.currentTarget) }}
           ><IconMore size={16} /></button>
         )}
       </div>
