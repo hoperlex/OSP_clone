@@ -67,7 +67,8 @@ function DemoMenu({ item, anchor, onClose, followItem, onMove, onRemove, onRejec
   const rect = anchor.getBoundingClientRect()
   useEffect(() => {
     ref.current.querySelector('button').focus({ preventScroll: true })
-    const onDown = (e) => { if (!ref.current.contains(e.target)) onClose() }
+    // Нажатие на сам якорь щелчком мимо не считается: закрыть меню повторным openMenu — дело доски.
+    const onDown = (e) => { if (!ref.current.contains(e.target) && !anchor.contains(e.target)) onClose() }
     const onKey = (e) => { if (e.key === 'Escape') { onClose(); anchor.focus({ preventScroll: true }) } }
     // Фокус забрало окно поверх страницы — меню закрывается и на «⋮» его не возвращает.
     // Меню уже убрано со страницы (фокус переносит сама доска) — закрывать нечего.

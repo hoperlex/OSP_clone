@@ -317,7 +317,7 @@ Tab и Shift+Tab ходят по кругу внутри окна; Escape и к�
 | `columns` | `{ key, label, color, items, rev?, droppable = true, collapsible?, collapsed?, expandLabel?, sort?, actions? }`; `items` уже отсортированы страницей |
 | `getId(item)` | номер карточки (строка или число); в `onDrop` возвращается как есть |
 | `renderCard(item, { openMenu, titleProps })` | содержимое карточки. `titleProps` — на название (кнопку): на него встаёт фокус, и за него тащат. `openMenu(кнопка «⋮»)` |
-| `renderMenu({ item, anchor, onClose, followItem })` | меню; `anchor` — кнопка «⋮» (элемент DOM). `followItem()` — перед действием, которое переносит или убирает карточку |
+| `renderMenu({ item, anchor, onClose, followItem })` | меню; `anchor` — кнопка «⋮» (элемент DOM). `followItem()` — перед действием, которое переносит или убирает карточку. Повторный `openMenu` той же кнопкой меню закрывает, поэтому нажатие на `anchor` меню щелчком мимо не считает. Переехала карточка при открытом меню — оно закрывается, фокус идёт за ней |
 | `boardKey`, `pageSize` | набор колонок; порция «Показать ещё» (без `pageSize` показаны все) |
 | `canMove` (`false`), `canPlace` (`true`), `waiting` | переносить (значение или `item => boolean`), расставлять внутри колонки; перенос пишется |
 | `covered` | поверх доски открыто окно — фокус она не берёт (под окном с `aria-modal` не берёт и без него). Окно, открытое переносом из меню, забирает фокус само — это задача страницы |

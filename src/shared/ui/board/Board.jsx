@@ -85,9 +85,10 @@ function Board({
     return {
       idOf: (item) => String(latest.current.getId(item)),
       renderCard: (item, helpers) => latest.current.renderCard(item, helpers),
+      // Та же кнопка той же карточки закрывает своё меню: меню нажатия на якорь щелчком мимо не считает.
       openMenu: (id, anchor) => {
         followed.current = null
-        setMenu({ id, anchor })
+        setMenu((prev) => (prev?.id === id && prev.anchor === anchor ? null : { id, anchor }))
       },
       actionsOf: (key) => columnOf(key).actions,
       runAction: (key, action) => columnOf(key).actions.find((a) => a.key === action)?.onClick(key),
@@ -193,6 +194,12 @@ function Board({
       document.removeEventListener('focusin', leave, true)
     }
   }, [itemOf])
+  // Карточка переехала или скрылась при открытом меню — кнопки «⋮», у которой оно стоит, на странице больше нет.
+  useLayoutEffect(() => {
+    if (!menu || menu.anchor.isConnected) return
+    followed.current = menu.id
+    setMenu(null)
+  }, [menu, list])
   useLayoutEffect(() => {
     const id = followed.current
     if (id === null || menu || covered) return

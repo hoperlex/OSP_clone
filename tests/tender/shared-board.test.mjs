@@ -690,6 +690,29 @@ describe('Доска src/shared/ui/board на стенде /__shared-ui', { skip
     assert.equal(await focused(page), 'название 1')
   }))
 
+  it('«⋮» той же карточки открывает меню и закрывает его, другой — переставляет', () => open(async (page) => {
+    const dots = (id) => card(page, id).locator('.demo-card__more')
+    const menus = page.locator('.demo-menu')
+    await dots(3).click()
+    await menus.waitFor()
+    await dots(3).click()
+    await frames(page)
+    assert.equal(await menus.count(), 0, 'повторный щелчок')
+    await dots(3).press('Enter')
+    await menus.waitFor()
+    await dots(1).click()
+    await frames(page)
+    assert.equal(await menus.getAttribute('data-anchor'), 'Действия: Карточка 1')
+  }))
+
+  it('карточка переехала при открытом меню — меню закрывается, фокус идёт за ней', () => open(async (page) => {
+    await card(page, 1).locator('.demo-card__more').click()
+    await page.locator('.demo-menu').waitFor()
+    await change(page, 'move', 1, 'work')
+    assert.equal(await page.locator('.demo-menu').count(), 0)
+    assert.equal(await focused(page), 'название 1')
+  }))
+
   it('обводка фокуса и внутри раздела .ui-work своя: у доски и полосы внутрь, у кнопок на 1px', () => open(async (page) => {
     await flag(page, 'uiWork', true)
     for (const [selector, offset] of [
