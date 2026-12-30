@@ -225,7 +225,7 @@
 /* Вес — выше общего правила фокуса (workUi.css): рамка внутрь, иначе её обрезает край строки. */
 .dc-detail-modal .rq-docs .rq-part .rq-doc-move:focus-visible { outline: 2px solid var(--ui-link, #2563eb); outline-offset: -2px; }
 @media (hover: hover) and (pointer: fine) and (min-width: 641px) {
-  .rq-doc-move:not(:focus-visible, .is-open) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .rq-doc-move:not(:focus-visible, .is-open, .is-held) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (pointer: coarse) { .rq-doc-grip { display: none; } }
 @media (pointer: coarse), (max-width: 640px) {

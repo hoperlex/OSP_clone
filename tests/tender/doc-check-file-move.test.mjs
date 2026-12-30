@@ -89,6 +89,34 @@ describe('Перенос файла между частями «Документ
     } finally { await close() }
   })
 
+  it('после меню «Перенести в…» с клавиатуры щелчок мышью по «.md» той же строки доходит до кнопки: строка не сдвигается', async () => {
+    const { page, modal, errors, close } = await openCard()
+    try {
+      const button = modal.getByRole('button', { name: `Перенести в другой раздел: ${CONCEPT}` })
+      await button.focus()
+      await page.keyboard.press('Shift+Tab')
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Enter')
+      await page.getByRole('menuitem').first().waitFor()
+      await page.keyboard.press('Escape')
+      await page.waitForFunction(() => document.activeElement?.matches('.rq-doc-move:focus-visible'))
+      const md = modal.getByRole('button', { name: `Файл .md есть: ${CONCEPT}`, exact: true })
+      const before = await md.boundingBox()
+      await md.click()
+      await page.locator('.doc-md-menu').waitFor()
+      assert.deepEqual(await md.boundingBox(), before, 'строка под указателем не сдвинулась')
+      await page.waitForTimeout(400) // щелчок по имени открыл бы правку после паузы двойного нажатия
+      assert.equal(await modal.locator('.dcr-doc-chip.is-editing').count(), 0)
+      // Указатель ушёл со строки, фокус не на кнопке — она снова спрятана.
+      await page.keyboard.press('Escape')
+      await page.locator('.doc-md-menu').waitFor({ state: 'detached' })
+      await modal.locator('.dc-detail-head h3').click()
+      await page.waitForFunction((name) => document.querySelector(`[aria-label="${name}"]`).getBoundingClientRect().width <= 1,
+        `Перенести в другой раздел: ${CONCEPT}`)
+      assert.deepEqual(errors, [])
+    } finally { await close() }
+  })
+
   it('файл раздела — в «Из обсуждения» и обратно: сообщения нет, файл обычный — его удаляют', async () => {
     const { page, modal, errors, alerts, close } = await openCard()
     try {
