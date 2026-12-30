@@ -40,8 +40,15 @@ export default function S3DocumentPreview({ doc, onClose, onRenamed, page = null
   const opener = useRef(undefined)
   if (opener.current === undefined) opener.current = typeof document === 'undefined' ? null : document.activeElement
   const editing = draft !== null
-  // Правка имени — несохранённое в окне заявки, как у плашки файла; без окна заявки отметка никуда не идёт.
-  useEntered(editing)
+  // Правка имени — несохранённое в окне заявки, как у плашки файла; без окна заявки отметка никуда не идёт. Уже пишется —
+  // не спрашиваем; отказ — снова несохранённое.
+  useEntered(editing && !saving)
+  // Просмотр могли закрыть, пока имя пишется: тогда отказ показать негде, кроме сообщения.
+  const alive = useRef(false)
+  useEffect(() => {
+    alive.current = true
+    return () => { alive.current = false }
+  }, [])
   const kind = previewKind(doc.mime_type, doc.file_name)
   const pdf = kind === 'pdf'
   const img = kind === 'image'
@@ -106,7 +113,9 @@ export default function S3DocumentPreview({ doc, onClose, onRenamed, page = null
       setDraft(null)
       onRenamed(saved)
     } catch (err) {
-      setRenameError(err.message || 'Не удалось переименовать файл')
+      const reason = err.message || 'Не удалось переименовать файл'
+      if (alive.current) setRenameError(reason)
+      else alert(`Файл «${fileName}» не переименован: ${reason}`)
     } finally {
       setSaving(false)
     }

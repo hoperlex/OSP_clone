@@ -578,19 +578,139 @@ describe('Окно заявки: клавиши, окна поверх, фоку
     })
   })
 
-  it('записанная форма закрывает только себя: открытая за время записи другая остаётся', async () => {
+  // Затемнение формы и окна мышь не пропускает — кнопки под ними нажимаем из кода, как это сделал бы Enter на них.
+  const press = (locator) => locator.evaluate((el) => el.click())
+  const headerAdd = (v) => v.page.getByRole('button', { name: '+ Новая заявка' })
+  const columnAdd = (v) => v.page.locator('.sh-board').getByRole('button', { name: /^Добавить заявку:/ }).last()
+
+  it('«+» колонки, пока форма пишет: открытая не заменяется, после ответа закрыта, заявка одна', async () => {
     await run(DP, '', async (v) => {
-      await v.page.getByRole('button', { name: '+ Новая заявка' }).click()
+      const count = () => v.page.evaluate(() => window.__fakeDb.doc_check_requests.length)
+      const before = await count()
+      await headerAdd(v).click()
       const form = v.page.locator('.dc-form-modal')
-      await form.getByRole('textbox', { name: /Примечание/ }).fill('Первая')
+      await form.getByRole('textbox', { name: /Примечание/ }).fill('Одна заявка')
+      const column = await form.locator('.dc-detail-sub').innerText()
       await saveHeld(v, 'insert')
       await form.getByRole('button', { name: /Сохранить|Создать|Добавить/ }).last().click()
-      // Затемнение формы мышь не пропускает — нажимаем «+» колонки из кода, как это сделал бы Enter на нём.
-      await v.page.locator('.sh-board').getByRole('button', { name: /^Добавить заявку:/ }).first().evaluate((el) => el.click())
+      await press(columnAdd(v))
+      assert.equal(await form.locator('.dc-detail-sub').innerText(), column, 'форма прежняя')
+      await release(v, 'save')
+      await form.waitFor({ state: 'detached' })
+      await v.page.waitForFunction(() => window.__supabaseStats.active === 0)
+      assert.equal(await count(), before + 1)
+    })
+  })
+
+  it('открытая форма другой не заменяется: «+ Новая заявка», «+» колонки и «Изменить»', async () => {
+    await run(DP, '', async (v) => {
+      await open(v, 'dcr-2')
+      const edit = win(v).locator('.dc-detail-actions button', { hasText: 'Изменить' })
+      await edit.click()
+      const form = v.page.locator('.dc-form-modal')
+      const note = form.getByRole('textbox', { name: /Примечание/ })
+      const same = async (heading, text) => {
+        assert.equal(await form.locator('h3').innerText(), heading)
+        assert.equal(await note.inputValue(), text)
+      }
+      await note.fill('Правка')
+      await press(headerAdd(v))
+      await same('Изменить заявку', 'Правка')
+      await press(columnAdd(v))
+      await same('Изменить заявку', 'Правка')
+      await form.locator('.modal-close').click()
+      await form.waitFor({ state: 'detached' })
+      await press(headerAdd(v))
+      await note.fill('Новая')
+      await press(edit)
+      await same('Новая заявка на проверку', 'Новая')
+    })
+  })
+
+  // ── Значение уже пишется: ссылка о нём не спрашивает, отказ не молчит ──
+  const WRITES = [
+    { what: 'ссылка Larix', table: 'doc_check_requests', gone: /^Ссылка Larix не сохранена: сбой записи$/,
+      start: async (v) => {
+        const field = win(v).getByRole('textbox', { name: 'Ссылка Larix' })
+        await field.fill('cpm.su10.larix.ru/contract/5')
+        await field.press('Enter')
+      },
+      stored: () => window.__fakeDb.doc_check_requests.find((r) => r.id === 'dcr-2').larix_url === 'cpm.su10.larix.ru/contract/5',
+      inline: (v) => win(v).locator('.dc-larix-error') },
+    { what: 'имя файла в просмотре', table: 's3_documents', gone: /^Файл «ДП СУ2-001\.pdf» не переименован: сбой записи$/,
+      start: async (v) => {
+        await win(v).getByRole('button', { name: `Просмотр ${DP_FILE}` }).click()
+        const preview = v.page.locator('.s3-doc-preview')
+        await preview.getByRole('button', { name: 'Переименовать' }).click()
+        await preview.getByRole('textbox', { name: 'Новое имя файла' }).fill('Пишется')
+        await preview.getByRole('button', { name: 'Сохранить' }).click()
+      },
+      stored: () => window.__fakeDb.s3_documents.some((d) => d.file_name === 'Пишется.pdf'),
+      inline: (v) => v.page.locator('.s3-doc-rename-error') },
+  ]
+  for (const { what, table, gone: message, start, stored, inline } of WRITES) {
+    const held = async (v, reply) => {
+      await open(v, 'dcr-2')
+      await win(v).locator('.dcr-doc-chip').first().waitFor()
+      await gate(v, 'write')
+      await v.page.evaluate(([name, extra]) => {
+        window.__fakeHold = (q) => (q.table === name && q.op === 'update' ? { wait: window.__gates.write, ...extra } : {})
+      }, [table, reply])
+      await start(v)
+    }
+    const leave = async (v) => {
+      const first = await number(v)
+      await navigate(v, '/doc-check-requests?request=dcr-3')
+      await v.page.waitForFunction((was) => document.querySelector('.dc-detail-head .dc-chip--id')?.textContent !== was, first)
+      assert.deepEqual(v.dialogs, [], 'пишется — без вопроса')
+    }
+    it(`${what}: пока пишется, ссылка на другую заявку не спрашивает, записанное остаётся`, async () => {
+      await run(DP, '', async (v) => {
+        await held(v, {})
+        await leave(v)
+        await release(v, 'write')
+        await v.page.waitForFunction(stored)
+        assert.deepEqual(v.dialogs, [])
+      })
+    })
+    it(`${what}: отказ после смены заявки — сообщением с причиной`, async () => {
+      await run(DP, '', async (v) => {
+        await held(v, { error: { message: 'сбой записи' } })
+        await leave(v)
+        await release(v, 'write')
+        for (let i = 0; i < 50 && !v.dialogs.length; i += 1) await v.page.waitForTimeout(100)
+        assert.equal(v.dialogs.length, 1)
+        assert.match(v.dialogs[0], message)
+      })
+    })
+    it(`${what}: отказ при поле на экране — в нём, и значение снова несохранённое`, async () => {
+      await run(DP, '', async (v) => {
+        await held(v, { error: { message: 'сбой записи' } })
+        await release(v, 'write')
+        await inline(v).waitFor()
+        assert.match(await inline(v).innerText(), /сбой записи/)
+        assert.deepEqual(v.dialogs, [])
+        v.answer = false
+        await navigate(v, '/doc-check-requests?request=dcr-3')
+        for (let i = 0; i < 50 && !v.dialogs.length; i += 1) await v.page.waitForTimeout(100)
+        assert.deepEqual(v.dialogs, [UNSAVED])
+      })
+    })
+  }
+
+  it('ссылка на другую заявку, пока удаляется прежняя: открывшееся окно остаётся', async () => {
+    await run(DP, '', async (v) => {
+      await open(v, 'dcr-2')
+      const first = await number(v)
+      await saveHeld(v, 'update')
+      await win(v).locator('.dc-detail-actions').getByRole('button', { name: 'Удалить' }).click()
+      await navigate(v, '/doc-check-requests?request=dcr-3')
+      await v.page.waitForFunction((was) => document.querySelector('.dc-detail-head .dc-chip--id')?.textContent !== was, first)
       await release(v, 'save')
       await v.page.waitForFunction(() => window.__supabaseStats.active === 0)
       await v.page.waitForTimeout(300)
-      assert.equal(await form.count(), 1)
+      assert.equal(await win(v).count(), 1)
+      assert.notEqual(await number(v), first)
     })
   })
 
@@ -611,10 +731,15 @@ describe('Окно заявки: клавиши, окна поверх, фоку
         // Первые чтения — из открытия окна: отвечают поздно и тем, что было до записи.
         let signalCalls = 0
         window.__signal.routes.unshift({ method: 'GET', re: /^\/api\/signal\/requests\/dcr-4\/upload$/, run: async () => {
-          if (signalCalls++) return context()
-          const before = context()
-          await window.__gates.signal
-          return before
+          window.__signalCalls = signalCalls + 1
+          if (!signalCalls++) {
+            const before = context()
+            await window.__gates.signal
+            return before
+          }
+          // Перечитывание отвечает не сразу: сброшенный на это время значок был бы виден.
+          await new Promise((done) => setTimeout(done, 400))
+          return window.__signalStatus ? json(window.__signalStatus, { error: 'Ответ стенда' }) : context()
         } })
         let registryReads = 0
         window.__fakeHold = (q) => {
@@ -665,6 +790,18 @@ describe('Окно заявки: клавиши, окна поверх, фоку
       await save('Вторая правка')
       await v.page.waitForTimeout(900)
       assert.deepEqual(await v.page.evaluate(() => window.__blink), [])
+      // Сбой перечитывания значок не снимает, отказ (договора нет или не виден) — снимает.
+      const reread = async (status, note) => {
+        const calls = await v.page.evaluate((code) => { window.__signalStatus = code; return window.__signalCalls }, status)
+        await save(note)
+        await v.page.waitForFunction((n) => window.__signalCalls > n, calls)
+        await v.page.waitForTimeout(700)
+      }
+      await reread(500, 'Третья правка')
+      assert.ok(await exporting.count() > 0, 'сбой значок не снимает')
+      await reread(404, 'Четвёртая правка')
+      assert.equal(await exporting.count(), 0, 'отказ значок снимает')
+      assert.equal(await registry.count(), 1)
     })
   })
 

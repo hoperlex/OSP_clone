@@ -163,6 +163,9 @@ export default function DocCheckRequestsPage() {
   const [filterDeadline, setFilterDeadline] = useState('')
 
   const [formFor, setFormFor] = useState(null)   // { request, status } | null
+  // Открытая форма другой не заменяется: набранное в ней своё, и после записи на экране осталась бы записанная — второй
+  // «Сохранить» завёл бы вторую заявку. Закрывают форму только она сама и ссылка на другую заявку.
+  const openForm = useCallback((next) => setFormFor(current => current || next), [])
   // Кому всплывает большое окно о новой заявке на заключение ДП (DpRequestAlert) — список ведёт администратор; до 19.11.2026 —
   // на странице /dp-requests.
   const [showDpRecipients, setShowDpRecipients] = useState(false)
@@ -381,7 +384,6 @@ export default function DocCheckRequestsPage() {
   // сначала заявка, затем файлы (база пускает автора к файлам своей заявки, пока она в «Новых»). Файл не загрузился — заявка
   // остаётся, причина — сообщением, остальные файлы грузятся.
   const handleSave = async (payload, files = [], { autoNumber = false } = {}) => {
-    const saved = formFor
     try {
       if (formFor?.request) {
         const prev = formFor.request
@@ -397,8 +399,7 @@ export default function DocCheckRequestsPage() {
         const notes = [renumberedText(renumbered, 'договору по этой заявке'), failedFilesText(failed)].filter(Boolean)
         if (notes.length) alert(notes.join('\n\n'))
       }
-      // Закрываем только ту форму, что сохраняли.
-      setFormFor(current => (current === saved ? null : current))
+      setFormFor(null)
       // Объект и контрагент приходят из базы встраиванием — перечитываем.
       await fetchRequests({ quiet: true })
     } catch (err) {
@@ -472,7 +473,8 @@ export default function DocCheckRequestsPage() {
     if (!confirm(`Удалить заявку «${cardTitle(request)}»?`)) return
     const ok = await patchRequest(request, { deleted_at: new Date().toISOString() },
       [{ event_type: 'soft_deleted', description: 'Заявка удалена' }])
-    if (ok) setDetailId(null)
+    // Пока удаление шло, по ссылке могли открыть другую заявку — её окно остаётся.
+    if (ok) setDetailId(current => (current === request.id ? null : current))
   }
 
   const handleRestore = (request) => {
@@ -527,7 +529,7 @@ export default function DocCheckRequestsPage() {
   const actionsRef = useRef(null)
   actionsRef.current = {
     onMove: handleMove,
-    onAdd: (status) => setFormFor({ request: null, status: createOnly ? 'new' : status }),
+    onAdd: (status) => openForm({ request: null, status: createOnly ? 'new' : status }),
     onToggleDone: handleToggleDone,
     onCardAction: handleCardAction,
     onArchiveDone: handleArchiveDone,
@@ -844,7 +846,7 @@ export default function DocCheckRequestsPage() {
             onClick={() => setShowDpRecipients(true)}
           >Окно «Заключение договора»</button>
         )}
-        onAdd={canCreate ? () => setFormFor({ request: null, status: 'new' }) : null}
+        onAdd={canCreate ? () => openForm({ request: null, status: 'new' }) : null}
         addLabel="+ Новая заявка"
         filtersOpen={filtersOpen} onToggleFilters={() => setFiltersOpen(o => !o)} filtersCount={activeFilters}
         onReset={hasFilters ? resetFilters : null}
@@ -975,7 +977,7 @@ export default function DocCheckRequestsPage() {
             onStatusChange={(r, status) => moveTo(r, status)}
             onAssign={handleAssign}
             onPsdcAssign={handlePsdcAssign}
-            onEdit={(r) => setFormFor({ request: r })}
+            onEdit={(r) => openForm({ request: r })}
             onDelete={handleDelete}
             onClose={closeDetail}
             returnFocus={returnFocus}

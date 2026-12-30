@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { db } from '../../api'
 import { IconCheck, IconClose, IconPencil, IconPlus, IconTrash } from '../icons/ActionIcons'
 import { useEntered } from '../requests/windowsAbove'
@@ -11,6 +11,12 @@ export default function DocCheckLarix({ requestId, canEdit, refreshKey, onSaved 
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // Окно могли закрыть или сменить, пока ссылка пишется: тогда отказ показать негде, кроме сообщения.
+  const alive = useRef(false)
+  useEffect(() => {
+    alive.current = true
+    return () => { alive.current = false }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -23,8 +29,9 @@ export default function DocCheckLarix({ requestId, canEdit, refreshKey, onSaved 
     return () => { cancelled = true }
   }, [requestId, refreshKey])
 
-  // Набранная и не сохранённая ссылка: окно заявки не закроется от Escape и щелчка мимо, «×» спросит.
-  useEntered(canEdit && (editing || !url) && !!draft.trim() && draft.trim() !== url)
+  // Набранная и не сохранённая ссылка: окно заявки не закроется от Escape и щелчка мимо, «×» спросит. Уже пишется — не
+  // спрашиваем; отказ — снова несохранённая.
+  useEntered(canEdit && !busy && (editing || !url) && !!draft.trim() && draft.trim() !== url)
 
   if (url === undefined || (!url && !canEdit)) return null
 
@@ -34,7 +41,12 @@ export default function DocCheckLarix({ requestId, canEdit, refreshKey, onSaved 
     const { data, error: e } = await db.from('doc_check_requests')
       .update({ larix_url: value || null }).eq('id', requestId).select('id')
     setBusy(false)
-    if (e || !data?.length) { setError(`Не сохранено: ${e?.message || 'нет права на изменение'}`); return }
+    if (e || !data?.length) {
+      const reason = e?.message || 'нет права на изменение'
+      if (alive.current) setError(`Не сохранено: ${reason}`)
+      else alert(`Ссылка Larix не сохранена: ${reason}`)
+      return
+    }
     setUrl(value)
     setDraft('')
     setEditing(false)
