@@ -51,6 +51,13 @@ describe('Доска src/shared/ui/board на стенде /__shared-ui', { skip
   const ready = async (page) => {
     await page.locator('[data-stand-block="board"] .sh-board').waitFor({ timeout: 120000 })
     await page.addStyleTag({ content: '[data-stand="shared-ui"] > :not([data-stand-block="board"]) { display: none !important; }' })
+    // Скрытые соседи подняли доску в окно. Карточка с content-visibility получает свою высоту не сразу и не за счётное число
+    // кадров — до этого её размер заменитель из contain-intrinsic-size. Ждём, пока станет видимым содержимое первой карточки
+    // (именно потомок: сама карточка «видима» всегда).
+    await page.waitForFunction(
+      () => document.querySelector('.sh-board__body [data-card="1"] .demo-card__main')?.checkVisibility({ contentVisibilityAuto: true }),
+      null, { timeout: 15000 },
+    ).catch((e) => assert.fail(`карточка стенда не получила свою высоту (content-visibility): ${e.message}`))
   }
 
   async function open(run, { viewport = TALL, mobile, renders, strict } = {}) {
