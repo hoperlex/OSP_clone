@@ -14,7 +14,7 @@ const SUBMISSION_COLUMNS = ['not_checked', 'incomplete', 'accepted', 'submitted'
   .map(value => ({ value, label: SUBMISSION_LABEL[value], short: value === 'accepted' ? 'Принято в работу' : SUBMISSION_LABEL[value] }))
 
 // field — колонка базы со статусом, order — колонка с местом карточки в этом наборе; closed — закрывающая колонка: в ней сотни карточек,
-// показываются первые CLOSED_PAGE.
+// она сворачивается в полосу.
 export const BOARD_SETS = {
   stage: {
     key: 'stage', label: 'Этап', track: 'Этап', field: 'status', order: 'board_order_stage',
@@ -35,7 +35,8 @@ export const BOARD_SETS = {
 export const SET_KEYS = Object.keys(BOARD_SETS)
 // Набора СТО или ОКС нет, пока в базе нет его колонок (миграции 20270311 и 20261108).
 export const availableSetKeys = ({ sto, oks }) => SET_KEYS.filter(key => key === 'stage' || (key === 'sto' ? sto : oks))
-export const CLOSED_PAGE = 20
+// Во всех колонках доски — первые столько карточек и «Показать ещё».
+export const PAGE_SIZE = 20
 export const columnOf = (set, req) => set.columns.find(c => c.value === set.valueOf(req)) || set.columns[0]
 
 // ── Права и условия записи ─────────────────────────────────────────────────
@@ -115,19 +116,31 @@ export function shownPlace(set, rows, beforeId) {
   return (orderOf(set, list[at - 1]) + orderOf(set, list[at])) / 2
 }
 
-// Первая непоказанная карточка колонки («первые limit»): бросок под последнюю показанную встаёт перед ней. list — колонка по порядку
-// вместе с несомой; несомая из числа показанных места в нём не занимает.
-export function firstHidden(list, draggedId, limit) {
-  const at = list.findIndex(r => r.id === draggedId)
-  const rest = list.filter(r => r.id !== draggedId)
-  return rest[at >= 0 && at < limit ? limit - 1 : limit]?.id ?? null
+// Выбор в браузере: вид, набор колонок, порядок колонок, свёрнутые колонки. hide — прежней кнопки «Скрыть «Завершено»»: только читается.
+export const KEYS = {
+  view: 'dcRequests:view', set: 'dcRequests:boardSet', sorts: 'dcRequests:boardSorts', collapsed: 'dcRequests:boardCollapsed',
+  hide: 'dcRequests:boardHideDone', scroll: 'dcRequests:boardScroll',
 }
-
-// Выбор в браузере: вид, набор колонок, порядок колонок, «Скрыть «Завершено»».
-export const KEYS = { view: 'dcRequests:view', set: 'dcRequests:boardSet', sorts: 'dcRequests:boardSorts', hide: 'dcRequests:boardHideDone', scroll: 'dcRequests:boardScroll' }
 export function readStored(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback } catch { return fallback }
 }
 export function writeStored(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* приватный режим */ }
 }
+
+// ── Свёрнутые колонки ──────────────────────────────────────────────────────
+// Сворачиваются закрывающие колонки всех наборов; ключ — sortKey(набор, колонка). В браузер пишется только колонка, на которой нажали.
+const CLOSING = Object.values(BOARD_SETS).flatMap(set => set.columns.filter(c => c.closed).map(c => sortKey(set, c.value)))
+const storedCollapsed = () => {
+  const saved = readStored(KEYS.collapsed, {})
+  return saved && typeof saved === 'object' ? saved : {}
+}
+export function readCollapsed() {
+  const saved = storedCollapsed()
+  // Кто скрыл «Завершено» этапа прежней кнопкой и с тех пор колонку не трогал, увидит её свёрнутой.
+  const done = sortKey(BOARD_SETS.stage, 'completed')
+  return readStored(KEYS.hide, false) === true && !(done in saved) ? { ...saved, [done]: true } : saved
+}
+export const saveCollapsed = (key, on) => writeStored(KEYS.collapsed, { ...storedCollapsed(), [key]: on })
+// Переход по ссылке: все закрывающие колонки развёрнуты на это открытие, сохранённый выбор не меняется.
+export const openClosing = collapsed => ({ ...collapsed, ...Object.fromEntries(CLOSING.map(key => [key, false])) })

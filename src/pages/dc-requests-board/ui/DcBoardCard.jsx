@@ -31,21 +31,22 @@ function Sum({ req }) {
 // Свойства карточки — простые значения и устойчивые функции: memo не перерисовывает неизменившиеся.
 // Карточка заявки: контрагент и № ДС с описанием, номер, объект, дата, файлы, сообщения обсуждения, ответственный; под ними сумма и статусы (tracks —
 // наборы, что есть в базе), кроме того, по которому сейчас стоят колонки. Остальное — в окне заявки по щелчку.
-function DcBoardCard({ req, setKey, title, respKey, respName, filesCount, messages, unread, canMove, tracks, onOpen, onMenu }) {
+// titleProps — пометка названия для доски: на него встаёт фокус, и за него тащат. onMenu(кнопка «⋮») открывает меню.
+function DcBoardCard({ req, setKey, title, respKey, respName, filesCount, messages, unread, canMove, tracks, onOpen, onMenu, titleProps }) {
   const created = createdShort(req.created_at)
   const done = setKey === 'stage' && req.status === 'completed'
   const otherSets = tracks.filter(key => key !== setKey)
   const classes = ['dc-card', 'dcb-card', canMove && 'is-movable', done && 'is-done'].filter(Boolean).join(' ')
   return (
-    <article className={classes} data-id={req.id} data-movable={canMove ? 'true' : undefined} onClick={() => onOpen(req.id)}>
+    <article className={classes} data-id={req.id} onClick={() => onOpen(req.id)}>
       <div className="dc-card-main">
-        <button type="button" className="dc-card-title">
+        <button type="button" className="dc-card-title" {...titleProps}>
           <span className="dc-card-name">{title}</span>
           {req.works_description && <span className="dc-card-notes"> {req.works_description}</span>}
         </button>
         <button
           type="button" className="dc-card-more" aria-label="Действия с заявкой" title="Действия"
-          onClick={(e) => { e.stopPropagation(); onMenu(req, e.currentTarget) }}
+          onClick={(e) => { e.stopPropagation(); onMenu(e.currentTarget) }}
         ><IconMore size={16} /></button>
       </div>
       <div className="dc-card-foot">

@@ -1,232 +1,113 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import DcBoardColumn, { SLOT_AT_END } from './DcBoardColumn'
+import { forwardRef, memo, useCallback, useEffect, useMemo, useState } from 'react'
+import DcBoardCard from './DcBoardCard'
 import DcBoardMenu from './DcBoardMenu'
-import { dragCard, panByDrag, pressedScrollbar } from '../../../components/doccheck/boardGestures'
-import { CLOSED_PAGE, COLUMN_SORTS, KEYS, firstHidden, nextSort, readStored, sortKey, sortOf, writeStored } from '../model/board'
+import { Board } from '../../../shared/ui/board'
+import { COLUMN_SORTS, KEYS, PAGE_SIZE, nextSort, readStored, sortKey, sortOf, writeStored } from '../model/board'
 import '../../../components/requests/requestWindow.css'
 import '../../DocCheckRequestsPage.css'
 import './dcBoard.css'
 
-// Доска «Заявок на ДС» — по образцу доски «Заявки на проверку ДП/ДС» (те же жесты и классы dc-*). Карточку тащат мышью за любое место,
-// Escape отменяет, пустое место двигает доску. Порядок колонки — кнопкой в её шапке: свой (как расставили мышью), новые, старые; выбор
-// хранится в браузере. В колонке, показанной по дате, место решает дата: бросок в неё меняет только колонку; так же — без права
-// расставлять (canPlace). Пока перенос пишется (waiting), новый не начинается.
-const CONTROLS = 'button:not(.dc-card-title), input, select, textarea, label'
+// Доска «Заявок на ДС» — общая доска (shared/ui/board) с карточками, меню и порядком этого раздела. Порядок колонки — кнопкой в её
+// шапке: свой (как расставили мышью), новые, старые; выбор хранится в браузере. В колонке, показанной по дате, место решает дата:
+// бросок в неё меняет только колонку; так же — на свёрнутой полосе и без права расставлять (canPlace). Пока перенос пишется (waiting),
+// новый не начинается. Свёрнутые колонки (collapsed по ключу «набор:колонка») держит страница: переход по ссылке раскрывает их на
+// одно открытие. covered — открыто окно страницы без aria-modal: фокус доска не берёт.
+
+// Колонок четыре-пять, а не девять: на широком экране делят всю ширину.
+const COLUMN_WIDTH = Object.freeze({ min: '16rem', max: '30rem' })
 const EMPTY = []
+const getId = req => req.id
 
 function DcBoard({
-  set, requests, hideClosed, canMove, canPlace, windowOpen, waiting, tracks, blockedReason, canEdit, titleOf, responsibleOf, filesOf, talkOf,
-  onMove, onOpen, onAdd, onAction,
-}) {
-  const [drag, setDrag] = useState(null) // { id, origin: { column, beforeId }, target: { column, beforeId } | null }
-  const [menu, setMenu] = useState(null) // { req, anchor }
+  set, requests, canMove, canPlace, covered, waiting, tracks, blockedReason, canEdit, titleOf, responsibleOf, filesOf, talkOf,
+  collapsed, onCollapse, onMove, onOpen, onAdd, onAction,
+}, ref) {
   const [sorts, setSorts] = useState(() => readStored(KEYS.sorts, {}))
-  const [limits, setLimits] = useState({})
-  const boardRef = useRef(null)
-  const stopGesture = useRef(null)
-  const closeMenu = useCallback(() => setMenu(null), [])
-  // Повторное нажатие на ту же «⋮» меню закрывает.
-  const openMenu = useCallback((req, anchor) => setMenu(prev => (prev?.anchor === anchor ? null : { req, anchor })), [])
   useEffect(() => { writeStored(KEYS.sorts, sorts) }, [sorts])
   const changeSort = useCallback(column => setSorts(prev => {
     const key = sortKey(set, column)
     return { ...prev, [key]: nextSort(sortOf(prev, key)) }
   }), [set])
-  const showMore = useCallback(column => setLimits(prev => {
-    const key = sortKey(set, column)
-    return { ...prev, [key]: (prev[key] || CLOSED_PAGE) + CLOSED_PAGE }
-  }), [set])
+  const changeCollapsed = useCallback((column, on) => onCollapse(sortKey(set, column), on), [set, onCollapse])
 
-  const columns = useMemo(() => set.columns.filter(c => !(hideClosed && c.closed)), [set, hideClosed])
-  // Неизменившаяся колонка остаётся тем же массивом: перерисовываются только задетые переносом.
-  const shownRef = useRef(new Map())
   const byColumn = useMemo(() => {
-    const map = new Map(columns.map(c => [c.value, []]))
+    const map = new Map(set.columns.map(c => [c.value, []]))
     for (const r of requests) map.get(set.valueOf(r))?.push(r)
-    for (const [value, list] of map) {
-      list.sort(COLUMN_SORTS[sortOf(sorts, sortKey(set, value))].compare(set))
-      const old = shownRef.current.get(value)
-      if (old && old.length === list.length && old.every((r, i) => r === list[i])) map.set(value, old)
-    }
-    shownRef.current = map
+    for (const [value, list] of map) list.sort(COLUMN_SORTS[sortOf(sorts, sortKey(set, value))].compare(set))
     return map
-  }, [requests, columns, set, sorts])
-  // Подписи карточек зависят от всех заявок (одноимённые контрагенты, ответственные), а функции для них меняются с каждой правкой.
-  // Колонке — устойчивые функции и строка подписей: она перерисовывается, когда изменились её карточки или их подписи.
-  const texts = useRef(null)
-  texts.current = { titleOf, responsibleOf, filesOf, talkOf }
-  const stable = useMemo(() => Object.fromEntries(
-    ['titleOf', 'responsibleOf', 'filesOf', 'talkOf'].map(name => [name, req => texts.current[name](req)]),
-  ), [])
+  }, [requests, set, sorts])
+  // Подписи карточек зависят от всех заявок (одноимённые контрагенты, ответственные): строкой подписей колонка узнаёт, что её карточки
+  // пора перерисовать, хотя сами заявки прежние.
   const labels = useMemo(() => new Map([...byColumn].map(([value, list]) => [value, list.map((r) => {
     const person = responsibleOf(r)
     const talk = talkOf(r)
     return [titleOf(r), person.key, person.name, filesOf(r), talk.messages, talk.unread].join('\u0001')
   }).join('\u0002')])), [byColumn, titleOf, responsibleOf, filesOf, talkOf])
-  const limitOf = col => (col.closed ? limits[sortKey(set, col.value)] || CLOSED_PAGE : Infinity)
 
-  const find = (id) => {
-    for (const list of byColumn.values()) {
-      const found = list.find(r => r.id === id)
-      if (found) return found
+  const columns = useMemo(() => set.columns.map((col) => {
+    const items = byColumn.get(col.value) || EMPTY
+    const mode = sortOf(sorts, sortKey(set, col.value))
+    const { label, short } = COLUMN_SORTS[mode]
+    const hint = `Порядок: ${label.toLowerCase()}${mode === 'manual' && canPlace ? ' (как расставили мышью)' : ''}. Нажмите — ${COLUMN_SORTS[nextSort(mode)].label.toLowerCase()}`
+    return {
+      key: col.value,
+      label: col.label,
+      color: col.color,
+      items,
+      rev: [canMove, tracks.join(), labels.get(col.value)].join('\u0003'),
+      collapsible: col.closed,
+      collapsed: collapsed[sortKey(set, col.value)] === true,
+      expandLabel: `Развернуть колонку «${col.label}», заявок: ${items.length}`,
+      sort: { mode, hint, text: short },
+      actions: [canEdit && set.key === 'stage' && col.value === 'contract_check' && {
+        key: 'add', label: `Добавить заявку: ${col.label}`, title: 'Добавить заявку', icon: '+', tone: 'accent', end: true, onClick: () => onAdd(),
+      }],
     }
-    return null
+  }), [set, byColumn, sorts, labels, collapsed, canMove, canPlace, canEdit, tracks, onAdd])
+
+  // По дате карточка встаёт сама — перед первой, что должна идти после неё.
+  const placeByDate = (column, req) => {
+    const compare = COLUMN_SORTS[sortOf(sorts, sortKey(set, column))].compare(set)
+    return (byColumn.get(column) || EMPTY).find(r => r.id !== req.id && compare(req, r) < 0) ?? null
   }
-  // Соседка снизу в своей колонке: бросок на прежнее место ничего не меняет.
-  const placeOf = (req) => {
-    const list = byColumn.get(set.valueOf(req)) || EMPTY
-    return { column: set.valueOf(req), beforeId: list[list.findIndex(r => r.id === req.id) + 1]?.id ?? null }
-  }
-  // Под последней показанной карточкой стоят ещё не показанные: «в конец» — это перед первой из них.
-  const realTarget = (target, draggedId) => {
-    if (target.beforeId) return target
-    const col = columns.find(c => c.value === target.column)
-    return { ...target, beforeId: firstHidden(byColumn.get(target.column) || EMPTY, draggedId, limitOf(col)) }
+  // Статус, который человек видел в начале переноса, — условие записи.
+  const seenOf = req => req[set.field] ?? null
+  const drop = ({ id, column, place, seen }) => {
+    const req = requests.find(r => r.id === id)
+    if (!req) return
+    // undefined — без места (колонка по дате, свёрнутая, без права расставлять): наверх поставит база; null — в конец.
+    onMove(req, column, place === 'none' ? undefined : place === 'end' ? null : place.before, seen)
   }
 
-  // Пока несут карточку, заявки могли перечитаться: бросок решается по свежим данным.
-  const latest = useRef(null)
-  latest.current = { find, placeOf, realTarget, sorts, set, canPlace, onMove }
-  // Ожидание записи — отметкой, а не через canMove: карточки не перерисовываются, а нажатие на них не двигает доску.
-  const waitingRef = useRef(waiting)
-  waitingRef.current = waiting
-
-  const handlePointerDown = useCallback((e) => {
-    if (e.button !== 0 || e.pointerType !== 'mouse' || stopGesture.current || e.target.closest(CONTROLS)) return
-    const box = boardRef.current
-    const onEnd = () => { stopGesture.current = null }
-    const card = e.target.closest('.dc-card[data-movable]')
-    if (!card) {
-      if (!pressedScrollbar(e)) stopGesture.current = panByDrag(e, box, onEnd)
-      return
-    }
-    const id = card.dataset.id
-    const req = latest.current.find(id)
-    if (!req || waitingRef.current) return
-    // Статус, который человек видел в начале переноса, — условие записи.
-    const seen = req[latest.current.set.field] ?? null
-    const column = latest.current.set.valueOf(req)
-    stopGesture.current = dragCard(e, {
-      box, card, draggedId: id,
-      onStart: () => setDrag({ id, origin: latest.current.placeOf(req), target: null }),
-      onTarget: target => setDrag(prev => (prev ? { ...prev, target } : prev)),
-      onDrop: (dropped) => {
-        const now = latest.current
-        setDrag(null)
-        const fresh = now.find(id)
-        if (!dropped || !fresh) return
-        const moved = dropped.column !== column
-        if (!now.canPlace || sortOf(now.sorts, sortKey(now.set, dropped.column)) !== 'manual') {
-          if (moved) now.onMove(fresh, dropped.column, undefined, seen)
-          return
-        }
-        const target = now.realTarget(dropped, id)
-        const from = now.placeOf(fresh)
-        if (!moved && target.column === from.column && target.beforeId === from.beforeId) return
-        now.onMove(fresh, target.column, target.beforeId, seen)
-      },
-      onCancel: () => setDrag(null),
-      onEnd,
-    })
-  }, [])
-  useEffect(() => () => stopGesture.current?.(), [])
-
-  // После «Переместить» и «Удалить» из меню фокус — на названии карточки, а нет её на доске — на самой доске. Карточка переезжает,
-  // возвращается при отказе и пропадает после удаления — фокус восстанавливается, пока человек не ушёл сам (щелчок мимо окна,
-  // открытие карточки, другой пункт меню). Перенос открыл «Результат проверки» (windowOpen) — фокус в него, после закрытия обратно.
-  const returnFocus = useRef(null)
-  const act = useCallback((req, type, value) => {
-    returnFocus.current = type === 'move' || type === 'delete' ? req.id : null
-    onAction(req, type, value)
-  }, [onAction])
-  const openCard = useCallback((id) => {
-    returnFocus.current = null
-    onOpen(id)
-  }, [onOpen])
-  useEffect(() => {
-    const forget = (e) => { if (!e.target.closest?.('.modal-overlay')) returnFocus.current = null }
-    document.addEventListener('pointerdown', forget, true)
-    return () => document.removeEventListener('pointerdown', forget, true)
-  }, [])
-  useLayoutEffect(() => {
-    const id = returnFocus.current
-    if (!id || menu) return
-    const active = document.activeElement
-    const overlay = document.querySelector('.modal-overlay')
-    if (overlay) {
-      // Пока открыто окно, фокус за него не уводим.
-      const dialog = windowOpen ? overlay.firstElementChild : null
-      if (dialog && !dialog.contains(active)) {
-        dialog.setAttribute('tabindex', '-1')
-        dialog.focus({ preventScroll: true })
-      }
-      return
-    }
-    const box = boardRef.current
-    const title = box.querySelector(`.dc-card[data-id="${CSS.escape(id)}"] .dc-card-title`)
-    const target = title?.offsetParent ? title : box
-    if (active && active !== document.body && active !== box && active !== target) returnFocus.current = null
-    else if (active !== target) target.focus({ preventScroll: true })
-  }, [byColumn, menu, windowOpen])
-
-  // Положение доски переживает переход в реестр и обновление страницы — у каждого набора колонок своё.
-  useLayoutEffect(() => {
-    const box = boardRef.current
-    const key = `${KEYS.scroll}:${set.key}`
-    try { box.scrollLeft = Number(sessionStorage.getItem(key)) || 0 } catch { /* приватный режим */ }
-    let timer = null
-    const save = () => {
-      timer = null
-      try { sessionStorage.setItem(key, String(Math.round(box.scrollLeft))) } catch { /* приватный режим */ }
-    }
-    const onScroll = () => { if (!timer) timer = setTimeout(save, 150) }
-    box.addEventListener('scroll', onScroll, { passive: true })
-    return () => { box.removeEventListener('scroll', onScroll); clearTimeout(timer) }
-  }, [set])
-
-  const slot = drag ? (drag.target || drag.origin) : null
-  const dragged = drag ? find(drag.id) : null
-  const slotIn = (col, mode) => {
-    if (slot?.column !== col.value) return null
-    if (!dragged) return slot.beforeId ?? SLOT_AT_END
-    const shown = (byColumn.get(col.value) || EMPTY).slice(0, limitOf(col))
-    if (!canPlace && drag.target) {
-      // Без права расставлять: в своей колонке бросок ничего не меняет, в другой — карточка встанет наверх.
-      if (col.value === drag.origin.column) return null
-      if (mode === 'manual') return shown.find(r => r.id !== dragged.id)?.id ?? SLOT_AT_END
-    }
-    if (mode === 'manual') return slot.beforeId ?? SLOT_AT_END
-    // По дате: заглушка там, куда карточка встанет сама.
-    const compare = COLUMN_SORTS[mode].compare(set)
-    return shown.find(r => r.id !== dragged.id && compare(dragged, r) < 0)?.id ?? SLOT_AT_END
+  const renderCard = (req, { openMenu, titleProps }) => {
+    const person = responsibleOf(req)
+    const talk = talkOf(req)
+    return (
+      <DcBoardCard
+        req={req} setKey={set.key} title={titleOf(req)} respKey={person.key} respName={person.name} filesCount={filesOf(req)}
+        messages={talk.messages} unread={talk.unread} canMove={canMove} tracks={tracks} onOpen={onOpen} onMenu={openMenu} titleProps={titleProps}
+      />
+    )
   }
+  const renderMenu = ({ item, anchor, onClose, followItem }) => (
+    <DcBoardMenu
+      req={item} anchor={anchor} set={set} canMove={canMove} canEdit={canEdit} blocked={blockedReason(item)} waiting={waiting} onClose={onClose}
+      onAction={(req, type, value) => {
+        // Перенос и удаление уводят карточку — фокус идёт за ней, а при отказе возвращается вместе с ней.
+        if (type === 'move' || type === 'delete') followItem()
+        onAction(req, type, value)
+      }}
+    />
+  )
 
   return (
-    <div
-      ref={boardRef} className={`dc-board dcb-board${drag ? ' is-dragging' : ''}${waiting ? ' is-waiting' : ''}`} tabIndex={-1}
-      aria-label={`Доска заявок: ${set.label.toLowerCase()}`} aria-busy={waiting || undefined}
-      onPointerDown={handlePointerDown} onDragStart={e => e.preventDefault()}
-    >
-      {columns.map(col => {
-        const mode = sortOf(sorts, sortKey(set, col.value))
-        return (
-          <DcBoardColumn
-            key={`${set.key}:${col.value}`} col={col} setKey={set.key} sort={mode} list={byColumn.get(col.value) || EMPTY} limit={limitOf(col)}
-            isOver={drag?.target?.column === col.value} slotBefore={slotIn(col, mode)} liftedId={drag?.origin.column === col.value ? drag.id : null}
-            canAdd={canEdit && set.key === 'stage' && col.value === 'contract_check'}
-            labels={labels.get(col.value)} {...stable} canMove={canMove} canPlace={canPlace} tracks={tracks}
-            onSort={changeSort} onMore={showMore} onOpen={openCard} onMenu={openMenu} onAdd={onAdd}
-          />
-        )
-      })}
-      {menu && (
-        <DcBoardMenu
-          req={find(menu.req.id) || menu.req} anchor={menu.anchor} set={set} canMove={canMove} canEdit={canEdit}
-          blocked={blockedReason(find(menu.req.id) || menu.req)} waiting={waiting} onAction={act} onClose={closeMenu}
-        />
-      )}
-    </div>
+    <Board
+      ref={ref} className="dcb-board" label={`Доска заявок: ${set.label.toLowerCase()}`} columns={columns} getId={getId}
+      renderCard={renderCard} renderMenu={renderMenu} boardKey={set.key} pageSize={PAGE_SIZE} canMove={canMove} canPlace={canPlace}
+      waiting={waiting} covered={covered} placeByDate={placeByDate} seenOf={seenOf} onDrop={drop} onSortChange={changeSort}
+      onCollapsedChange={changeCollapsed} scrollKey={`${KEYS.scroll}:${set.key}`} columnWidth={COLUMN_WIDTH} fill
+    />
   )
 }
 
-export default memo(DcBoard)
+export default memo(forwardRef(DcBoard))

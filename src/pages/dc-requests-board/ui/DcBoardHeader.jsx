@@ -3,7 +3,6 @@ import { Segmented } from '../../../shared/ui/segmented'
 import IconTile from '../../../components/IconTile'
 import { IconDcRequest } from '../../../components/icons/NavIcons'
 import { IconFilter, IconSearch } from '../../../components/icons/ToolbarIcons'
-import { IconEyeOff } from '../../../components/icons/ActionIcons'
 import { BOARD_SETS } from '../model/board'
 
 const VIEW_OPTIONS = [{ value: 'board', label: 'Доска' }, { value: 'list', label: 'Реестр' }]
@@ -16,7 +15,7 @@ export function ViewSwitch({ view, onChange }) {
 // Шапка доски — две низкие строки, как у «Заявок на проверку ДП/ДС»; на телефоне фильтры и редкие кнопки — под «Фильтры».
 export default function DcBoardHeader({
   isPhone, view, onView, search, onSearch, actions, onAdd, filters, filtersOn, onReset,
-  sets, setKey, onSet, moveNote, hideDone, doneCount, onHideDone, deleted,
+  sets, setKey, onSet, moveNote, deleted,
 }) {
   const [open, setOpen] = useState(false)
   return (
@@ -55,12 +54,6 @@ export default function DcBoardHeader({
             </div>
           )}
           {filters}
-          {!deleted && setKey === 'stage' && (
-            <button
-              type="button" className={`dc-mode-toggle dc-hide-col${hideDone ? ' is-active' : ''}`} aria-pressed={hideDone} onClick={onHideDone}
-              title={hideDone ? 'Показать колонку «Завершено»' : 'Убрать колонку «Завершено» с доски'}
-            ><IconEyeOff size={15} />Скрыть «Завершено» ({doneCount})</button>
-          )}
           {filtersOn > 0 && <button type="button" className="dc-reset" onClick={onReset}>Сбросить</button>}
           {!deleted && moveNote && <span className="dcb-note">{moveNote}</span>}
         </div>

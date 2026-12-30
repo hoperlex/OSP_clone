@@ -39,13 +39,15 @@ function keepTab(e, node) {
 // реквизитами и расчётная часть — всё правится на месте теми же действиями, что в реестре. oks — содержимое вкладки «ОКС», null — вкладки нет (в базе нет
 // колонок); history — список изменений, строится только на своей вкладке; initialTab — с какой вкладки открыть. layer — какие окна страницы
 // открыты поверх (правка, итог проверки, файл): пока они есть, это окно выключено (inert), а клавиши и фокус — у верхнего. cardId — заявка
-// окна: закрытое, оно возвращает фокус на карточку.
+// окна; returnFocus(cardId) — закрытое, окно возвращает фокус: куда, говорит страница.
 // talk — обсуждение на «Общей» справа: { currentUserId, readMark, refreshKey, onCounts, onSeen, onOpenFile }; null — его
 // нет в базе, и окно прежней ширины. left({ chatFiles, talkReady }) получает файлы, отправленные в обсуждении, и прочитано ли оно.
 // Обсуждение на других вкладках спрятано, но не снято: набранное и выбранные файлы остаются. Пока в нём есть неотправленное (текст,
 // выбранные файлы, идёт отправка), «×» переспрашивает; щелчок мимо и Escape на «Общей» окно не закрывают (набранное на виду), на других
 // вкладках спрашивают так же, как «×». Согласие стирает черновик; прочий уход из окна его хранит (discussion/draftStore.js).
-export default function DcRequestWindow({ cardId, title, sub, layer, onEdit, onClose, left, right, oks = null, history, initialTab = 'general', talk = null }) {
+export default function DcRequestWindow({
+  cardId, title, sub, layer, onEdit, onClose, returnFocus, left, right, oks = null, history, initialTab = 'general', talk = null,
+}) {
   const ref = useRef(null)
   const titleId = useId()
   // «Общая» остаётся в DOM скрытой (mounted): в ней переписка с набранным.
@@ -89,7 +91,7 @@ export default function DcRequestWindow({ cardId, title, sub, layer, onEdit, onC
   // на других вкладках его не видно — спрашиваем.
   const closeQuietly = () => { if (!hasDraft.current || !onGeneral) closeAsking() }
   const latest = useRef(null)
-  latest.current = { layer, onClose: closeQuietly }
+  latest.current = { layer, onClose: closeQuietly, returnFocus }
   // Где был фокус в этом окне — туда он вернётся, когда закроется окно поверх.
   const inside = useRef(null)
 
@@ -114,10 +116,7 @@ export default function DcRequestWindow({ cardId, title, sub, layer, onEdit, onC
     document.addEventListener('keydown', onKey)
     return () => {
       document.removeEventListener('keydown', onKey)
-      // Карточка могла переехать или уйти из показанных — тогда фокус на доску.
-      const card = document.querySelector(`.dcb-board .dc-card[data-id="${cardId}"] .dc-card-title`)
-      const back = card?.offsetParent ? card : document.querySelector('.dcb-board')
-      back?.focus({ preventScroll: true })
+      latest.current.returnFocus?.(cardId)
     }
   }, [cardId])
 

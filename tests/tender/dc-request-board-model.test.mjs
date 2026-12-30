@@ -3,8 +3,8 @@
 import { describe, it, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  BOARD_SETS, CLOSED_PAGE, COLUMN_SORTS, KEYS, ORDER_LIMIT, SET_KEYS, availableSetKeys, canMoveIn, canPlaceIn, columnOf,
-  firstHidden, hasOrderColumns, nextSort, orderOf, placeFor, readStored, shownPlace, sortKey, sortOf, wherePrevious,
+  BOARD_SETS, COLUMN_SORTS, KEYS, ORDER_LIMIT, SET_KEYS, availableSetKeys, canMoveIn, canPlaceIn, columnOf,
+  hasOrderColumns, nextSort, orderOf, placeFor, readStored, shownPlace, sortKey, sortOf, wherePrevious,
   writeStored,
 } from '../../src/pages/dc-requests-board/model/board.js'
 import { createEditTracker, writeWithin } from '../../src/pages/dc-requests-board/model/writes.js'
@@ -137,14 +137,6 @@ describe('Место карточки при переносе', () => {
     assert.equal(shownPlace(set, rows, 'b'), BASE + 250)
     assert.equal(shownPlace(set, rows, null), BASE + 99)
     assert.ok(shownPlace(set, rows, undefined) > ORDER_LIMIT)
-  })
-
-  it('первая непоказанная: несомая из числа показанных место не занимает', () => {
-    const list = Array.from({ length: 25 }, (_, i) => ({ id: `r${i + 1}` }))
-    assert.equal(firstHidden(list, 'другая', CLOSED_PAGE), 'r21')
-    assert.equal(firstHidden(list, 'r1', CLOSED_PAGE), 'r21')
-    assert.equal(firstHidden(list, 'r22', CLOSED_PAGE), 'r21')
-    assert.equal(firstHidden(list.slice(0, 20), 'r1', CLOSED_PAGE), null)
   })
 })
 

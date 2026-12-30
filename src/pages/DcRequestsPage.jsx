@@ -61,7 +61,8 @@ import ColumnResizeHandle, { ColumnWidthsReset } from '../components/ColumnResiz
 import { openFolder } from '../components/FolderOpen'
 import {
   BOARD_SETS, DcBoard, DcBoardHeader, DcHistory, DcRequestWindow, KEYS, NO_PLACE, SET_KEYS, ViewSwitch, WinBox, WinRow, availableSetKeys,
-  canMoveIn, canPlaceIn, columnOf, createEditTracker, hasOrderColumns, placeFor, readStored, shownPlace, useDcRequestTalk, wherePrevious, writeStored, writeWithin,
+  canMoveIn, canPlaceIn, columnOf, createEditTracker, hasOrderColumns, openClosing, placeFor, readCollapsed, readStored, saveCollapsed, shownPlace,
+  useDcRequestTalk, wherePrevious, writeStored, writeWithin,
   WRITE_TIMEOUT_MS,
 } from './dc-requests-board'
 import { canOpenFolders, isFolderPath } from '../utils/folderOpen'
@@ -744,7 +745,12 @@ function DcRequestsPage() {
   const [boardDeleted, setBoardDeleted] = useState(false)
   const activeTab = isBoard ? (boardDeleted ? 'deleted' : 'all') : tab
   const [savedSet, setSavedSet] = useState(() => readStored(KEYS.set, 'stage'))
-  const [hideDone, setHideDone] = useState(() => readStored(KEYS.hide, false) === true)
+  // Свёрнутые колонки доски: на экране — то, что здесь; в браузер пишется только нажатая (changeCollapsed).
+  const [collapsedColumns, setCollapsedColumns] = useState(readCollapsed)
+  const changeCollapsed = useCallback((key, on) => { setCollapsedColumns(prev => ({ ...prev, [key]: on })); saveCollapsed(key, on) }, [])
+  // Обращения к общей доске: фокус на карточку после окна и «несут ли карточку».
+  const dcBoardRef = useRef(null)
+  const focusCard = useCallback(id => dcBoardRef.current?.focusCard(id), [])
   const [detailId, setDetailId] = useState(null)
   // Ушли файлы сообщения обсуждения: они и в документах заявки, и в «Истории».
   const rereadTalkFiles = () => { fetchAllDocs(); setHistoryRev(n => n + 1) }
@@ -752,7 +758,6 @@ function DcRequestsPage() {
   const talk = useDcRequestTalk({ myId: user?.id || null, enabled: isBoard, openId: detailId, onFilesSent: rereadTalkFiles })
   const chooseView = (next) => { setView(next); setBoardDeleted(false); setDetailId(null); writeStored(KEYS.view, next) }
   const chooseSet = (key) => { setSavedSet(key); writeStored(KEYS.set, key) }
-  const toggleHideDone = () => { setHideDone(!hideDone); writeStored(KEYS.hide, !hideDone) }
   // Наборы СТО и ОКС — когда в базе есть их колонки; это видно только по загруженным заявкам.
   const setList = (requests.length ? availableSetKeys({ sto: hasStoColumns(requests), oks: hasSubmissionColumns(requests) }) : SET_KEYS).join()
   const sets = useMemo(() => setList.split(','), [setList])
@@ -957,7 +962,7 @@ function DcRequestsPage() {
     if (isBoard) setBoardDeleted(false)
     else setActiveTab('all')
     // Только на это открытие: заявки контрагента могут быть все завершены; сохранённый выбор не меняется.
-    setHideDone(false)
+    setCollapsedColumns(openClosing)
     setSearchParams(prev => {
       const next = new URLSearchParams(prev)
       next.delete('counterparty')
@@ -1484,7 +1489,13 @@ function DcRequestsPage() {
   const attemptsRef = useRef([])
   const savedResult = row => ({ check_status: row.check_status ?? null, check_result_notes: row.check_result_notes ?? null, checked_at: row.checked_at ?? null })
   // Открыть окно результата: на просмотр/правку или как обязательный шаг перед
-  // сменой статуса (nextStatus). board — перенос на доске: { seen, drop }. Значения на открытии — условие записи.
+  // сменой статуса (nextStatus). board — перенос на доске: { seen, drop, fromMenu }. Значения на открытии — условие записи.
+  // Перенос из меню открыл окно — фокус берёт оно (после закрытия доска вернёт его на карточку).
+  const takeFocus = useCallback((node) => {
+    if (!node) return
+    node.setAttribute('tabindex', '-1')
+    node.focus({ preventScroll: true })
+  }, [])
   const openVerdictModal = (req, nextStatus = null, board = null) => {
     attemptsRef.current = []
     setVerdictModal({
@@ -1750,8 +1761,8 @@ function DcRequestsPage() {
     }
   }
   // beforeId: перед какой карточкой бросили (null — в конец), undefined — без места (меню, колонка по дате).
-  // seen — статус, который человек видел в начале переноса.
-  const moveOnBoard = (shown, column, beforeId, seen) => {
+  // seen — статус, который человек видел в начале переноса; fromMenu — перенос из меню карточки, а не мышью.
+  const moveOnBoard = (shown, column, beforeId, seen, fromMenu) => {
     if (movingRef.current) return
     const key = setKey
     const target = BOARD_SETS[key]
@@ -1767,7 +1778,7 @@ function DcRequestsPage() {
     if (!moved && !drop) return
     runMove(layerFor(key, id, column, drop, moved), (done) => {
       if (!moved) return movePlace(key, id, seen, drop, done)
-      const move = { seen, drop, done }
+      const move = { seen, drop, done, fromMenu }
       if (key === 'stage') return handleStatusChange(id, column, move)
       if (key === 'sto') return handleSaveStoStatus(id, column, move)
       return handleSaveSubmission(id, 'submission_check', column, move)
@@ -1808,7 +1819,7 @@ function DcRequestsPage() {
     // навсегда останется непонятно, чем проверка закончилась. Вместо отказа
     // сразу открываем окно результата и двигаем статус после сохранения.
     if (req.status === 'contract_check' && newStatus !== 'contract_check' && !hasVerdict(req)) {
-      openVerdictModal(req, newStatus, move && { seen: move.seen, drop: move.drop })
+      openVerdictModal(req, newStatus, move && { seen: move.seen, drop: move.drop, fromMenu: move.fromMenu })
       return
     }
     const oldStatus = move ? move.seen : req.status ?? null
@@ -3205,7 +3216,7 @@ function DcRequestsPage() {
   const boardRowsRef = useRef([])
   if (boardRowsRef.current.length !== boardList.length || boardList.some((r, i) => r !== boardRowsRef.current[i])) boardRowsRef.current = boardList
   refreshBoardRef.current = () => {
-    if (!isBoard || showModal || verdictShown || movingRef.current || edits.active() || document.querySelector('.dcb-board.is-dragging')) return
+    if (!isBoard || showModal || verdictShown || movingRef.current || edits.active() || dcBoardRef.current?.isDragging()) return
     if (Date.now() - readAtRef.current >= 60000) fetchRequests()
   }
   const titleOf = useCallback((req) => {
@@ -3223,7 +3234,7 @@ function DcRequestsPage() {
     blockedReason: leaveBlocked,
     onAction: (req, type, value) => {
       if (type === 'open') openRequest(req.id)
-      else if (type === 'move') moveOnBoard(req, value, undefined, req[boardSet.field] ?? null)
+      else if (type === 'move') moveOnBoard(req, value, undefined, req[boardSet.field] ?? null, true)
       else if (type === 'history') { setHistoryTabId(req.id); setDetailId(req.id) }
       else if (type === 'edit') handleEdit(req)
       else if (type === 'delete') handleDelete(req.id)
@@ -3287,7 +3298,6 @@ function DcRequestsPage() {
         filters={boardFilters} filtersOn={boardFiltersOn}
         onReset={() => { setFilterResponsibleIds([]); setFilterSubResps([]); setFilterObjectIds([]); setFilterCounterpartyIds([]); setFilterDivisions([]) }}
         sets={sets} setKey={setKey} onSet={chooseSet} moveNote={moveNote} deleted={isDeletedTab}
-        hideDone={hideDone} onHideDone={toggleHideDone} doneCount={filtered.filter(r => r.status === 'completed').length}
       />
       {isDeletedTab ? (
         <div className="dc-mode-banner">
@@ -3296,8 +3306,11 @@ function DcRequestsPage() {
         </div>
       ) : !requestsLoaded ? <div className="loading">Загрузка...</div> : (
         <DcBoard
-          key={setKey} set={boardSet} requests={boardRowsRef.current} hideClosed={hideDone && setKey === 'stage'} canMove={boardCanMove}
-          canPlace={canPlaceIn(setKey, who)} canEdit={canEditDc} windowOpen={verdictShown} waiting={!!moving} tracks={sets}
+          ref={dcBoardRef} key={setKey} set={boardSet} requests={boardRowsRef.current} canMove={boardCanMove}
+          canPlace={canPlaceIn(setKey, who)} canEdit={canEditDc} waiting={!!moving} tracks={sets}
+          // Окна страницы без aria-modal: пока открыто любое, доска фокус не берёт.
+          covered={!!(showModal || verdictShown || docUpload || previewDoc || mdPreview || showLinkModal || historyFor)}
+          collapsed={collapsedColumns} onCollapse={changeCollapsed}
           titleOf={titleOf} responsibleOf={responsibleOf} filesOf={filesOf} talkOf={talk.talkOf} onOpen={openRequest} {...boardProps}
         />
       )}
@@ -3368,6 +3381,7 @@ function DcRequestsPage() {
         layer={[showModal && 'form', verdictShown && 'verdict', docUpload && 'upload', previewDoc && 'preview', mdPreview && 'md'].filter(Boolean).join()}
         onEdit={canEditDc ? () => handleEdit(req) : null}
         onClose={() => { setDetailId(null); setHistoryTabId(null) }}
+        returnFocus={focusCard}
         initialTab={historyTabId === req.id ? 'history' : 'general'}
         history={<DcHistory requestId={req.id} revision={historyRev} />}
         talk={talk.ready ? {
@@ -4237,7 +4251,7 @@ function DcRequestsPage() {
         return (
           // Щелчок мимо не закрывает ни это окно, ни окна ссылки и загрузки файла: введённое пропало бы.
           <div className="modal-overlay">
-            <div className="modal dcr-verdict-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal dcr-verdict-modal" ref={verdictModal.board?.fromMenu ? takeFocus : undefined} onClick={(e) => e.stopPropagation()}>
               <div className="modal-header">
                 <div>
                   <h3>Результат проверки по договору</h3>
