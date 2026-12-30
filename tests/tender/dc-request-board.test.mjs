@@ -1066,7 +1066,7 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
     })
   })
 
-  it('ширина колонок: на 1366 пять колонок «Статуса ОКС» помещаются без прокрутки', async () => {
+  it('ширина колонок «Статуса ОКС»: на 1366 без меню портала пять помещаются, на 1200 — по 256px и с прокруткой', async () => {
     await run(FULL, { width: 1366 }, async ({ page }) => {
       await setButton(page, 'Статус ОКС').click()
       await settle(page)
@@ -1074,6 +1074,12 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
       filled(oks, 0, 'Статус ОКС')
       assert.equal(oks.open.length, 5)
       assert.ok(oks.open[0] >= 256, `не уже 16rem: ${oks.open}`)
+      // Пяти не помещаются: ровно по наименьшей, доска листается вбок.
+      await page.setViewportSize({ width: 1200, height: 900 })
+      await settle(page)
+      const narrow = await boardRow(page)
+      assert.ok(narrow.open.length === 5 && narrow.open.every(w => Math.abs(w - 256) <= 0.5), `по 16rem: ${narrow.open}`)
+      assert.ok(narrow.scroll > 0, `прокрутка вбок: ${narrow.scroll}`)
     })
   })
 

@@ -186,6 +186,8 @@ export function dragCard(e, { box, card, draggedId, onStart, onTarget, onDrop, o
     ghost.removeAttribute('data-movable')
     ghost.setAttribute('aria-hidden', 'true')
     ghost.style.width = `${rect.width}px`
+    // Наклон — вокруг точки, за которую взяли: вокруг середины широкая копия уезжала из-под указателя.
+    ghost.style.transformOrigin = `${offsetX}px ${offsetY}px`
     moveGhost()
     veil = addVeil(box)
     box.appendChild(ghost)

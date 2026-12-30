@@ -475,6 +475,37 @@ describe('Доска src/shared/ui/board на стенде /__shared-ui', { skip
     }
   }))
 
+  it('широкая колонка, карточку взяли у угла: копия не уезжает из-под указателя', () => open(async (page) => {
+    await flag(page, 'pair', true)
+    const at = await card(page, 1).boundingBox()
+    assert.ok(at.width > 900, `колонка широкая: ${at.width}`)
+    // Ниже ссылки и правее поля ввода — свободное место у правого нижнего угла.
+    const from = { x: at.x + at.width - 12, y: at.y + at.height - 4 }
+    const grab = await card(page, 1).evaluate((el, p) => {
+      const item = el.closest('.sh-board__item').getBoundingClientRect()
+      return { x: p.x - item.x, y: p.y - item.y }
+    }, from)
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    const to = { x: from.x - 400, y: from.y + 200 }
+    await page.mouse.move(to.x, to.y, { steps: 4 })
+    await frames(page)
+    // Где на странице точка копии, за которую взяли: пробный элемент внутри неё поворачивается вместе с ней.
+    const point = await page.locator('.sh-board__ghost').evaluate((ghost, p) => {
+      const probe = document.createElement('i')
+      Object.assign(probe.style, { position: 'absolute', left: `${p.x}px`, top: `${p.y}px`, width: '0', height: '0' })
+      ghost.appendChild(probe)
+      const { x, y } = probe.getBoundingClientRect()
+      probe.remove()
+      return { x, y }
+    }, grab)
+    assert.ok(Math.abs(point.x - to.x) <= 2 && Math.abs(point.y - to.y) <= 2,
+      `точка захвата ${point.x.toFixed(1)}, ${point.y.toFixed(1)} — указатель ${to.x.toFixed(1)}, ${to.y.toFixed(1)}`)
+    await page.keyboard.press('Escape')
+    await release(page)
+    assert.equal(await page.locator('.sh-board__ghost').count(), 0)
+  }, { viewport: { width: 2560, height: 1400 } }))
+
   it('без права переносить карточка не двигается: за неё тянут доску', () => open(async (page) => {
     await flag(page, 'canMove', false)
     const box = await title(page, 3).boundingBox()

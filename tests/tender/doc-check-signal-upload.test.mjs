@@ -119,6 +119,22 @@ describe('Экспорт файла заявки в Signal в браузере',
     } finally { await close() }
   })
 
+  it('Escape закрывает только окно загрузки: окно заявки остаётся, фокус — на значке файла', async () => {
+    const { page, errors, close } = await openPage('&signal=1&signalUpload=1')
+    try {
+      const modal = await openCard(page, 'dcr-2')
+      const d = await openExport(page, modal)
+      await settle(d)
+      assert.equal(await page.locator('.doc-check-page > .modal-overlay[inert]').count(), 1, 'окно заявки под загрузкой выключено')
+      await page.keyboard.press('Escape')
+      await d.waitFor({ state: 'detached' })
+      await page.waitForTimeout(150)
+      assert.equal(await modal.count(), 1, 'окно заявки на месте')
+      assert.ok(await iconFor(modal, DP_FILE).evaluate((el) => el === document.activeElement), 'фокус — на значке')
+      assert.deepEqual(errors, [])
+    } finally { await close() }
+  })
+
   it('проводник: папка не выбрана заранее; подпапки «1, 2, 10, 11» по порядку сервера, затем файлы со значком расширения; файл выбрать нельзя; «Вверх» и крошки', async () => {
     const { page, errors, close } = await openPage('&signal=1&signalUpload=1')
     try {

@@ -209,6 +209,8 @@ describe('Общие части заявок: шапка на странице',
         const filters = page.locator('.dc-filters-btn')
         await filters.click()
         await page.locator('.dc-toolbar > .dc-toolbar-modes .dc-mode-toggle', { hasText: 'Удалённые' }).waitFor()
+        // У ряда ДС свой класс страницы (перенос строк, dcBoardHeader.css).
+        assert.equal(await page.locator('.dc-toolbar-modes.dcb-modes').count(), screen === 'dc' ? 1 : 0, screen)
         assert.equal(await filters.getAttribute('aria-expanded'), 'true', screen)
         await filters.click()
         assert.equal(await filters.getAttribute('aria-expanded'), 'false', screen)
