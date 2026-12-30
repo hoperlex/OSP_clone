@@ -119,6 +119,8 @@ const FLAGS = [
   ['pair', 'только две колонки', false],
   ['caption', 'подписи карточек другие', false],
   ['noTitle', 'название не помечено', false],
+  ['odd', 'переносить только нечётные', false],
+  ['actionOff', 'действие колонки выключено', false],
   ['pageRules', 'стили страницы после доски', false],
   ['uiWork', 'внутри раздела .ui-work', false],
   ['plainWindow', 'окно без aria-modal', false],
@@ -152,6 +154,8 @@ export default function BoardDemo() {
   const [log, setLog] = useState([])
   const ref = useRef(null)
   if (!window.__drops) { window.__drops = []; window.__opened = [] }
+  // Сколько раз запускались эффекты: в StrictMode — дважды.
+  useEffect(() => { window.__demoMounts = (window.__demoMounts || 0) + 1 }, [])
 
   const flag = useCallback((key, on) => setFlags((prev) => ({ ...prev, [key]: on })), [])
   useEffect(() => {
@@ -186,7 +190,9 @@ export default function BoardDemo() {
       sort: lane.sorted ? { mode, hint: `Порядок: ${SORT_NAME[mode]}. Нажмите — ${SORT_NAME[NEXT_SORT[mode]]}`, text: SORT_TEXT[mode] } : undefined,
       // Кнопки собираются заново на каждый вывод — как у настоящей страницы.
       actions: lane.key === 'work' ? [
-        lanes.work.length > 0 && { key: 'clear', label: 'Убрать все карточки', icon: '×', onClick: (key) => setLanes((prev) => ({ ...prev, [key]: [] })) },
+        lanes.work.length > 0 && {
+          key: 'clear', label: 'Убрать все карточки', icon: '×', disabled: flags.actionOff, onClick: (key) => setLanes((prev) => ({ ...prev, [key]: [] })),
+        },
         {
           key: 'add', label: 'Добавить карточку', icon: '+', tone: 'accent', end: true,
           onClick: (key) => setLanes((prev) => ({ ...prev, [key]: [...make(406 + prev[key].length, 1, () => 1), ...prev[key]] })),
@@ -239,7 +245,7 @@ export default function BoardDemo() {
             )}
             boardKey={boardKey}
             pageSize={20}
-            canMove={flags.canMove}
+            canMove={flags.odd ? (item) => flags.canMove && item.id % 2 === 1 : flags.canMove}
             canPlace={flags.canPlace}
             waiting={flags.waiting}
             covered={windowFor !== null}

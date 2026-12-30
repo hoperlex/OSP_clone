@@ -53,16 +53,19 @@ describe('Доска src/shared/ui/board на стенде /__shared-ui', { skip
     await page.addStyleTag({ content: '[data-stand="shared-ui"] > :not([data-stand-block="board"]) { display: none !important; }' })
   }
 
-  async function open(run, { viewport = TALL, mobile, renders } = {}) {
+  async function open(run, { viewport = TALL, mobile, renders, strict } = {}) {
     const context = await browser.newContext({ locale: 'ru-RU', viewport, ...(mobile ? { hasTouch: true, isMobile: true } : {}) })
     const page = await context.newPage()
     page.setDefaultTimeout(20000)
     const errors = []
     page.on('pageerror', (e) => errors.push(e.message))
-    page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()) })
+    // В StrictMode соседние блоки стенда могут ругаться в консоль своим — из консоли берём только то, что от доски: её имя
+    // или путь в тексте (стек React) либо в месте вызова. Брошенные исключения считаются все.
+    const fromBoard = (m) => !strict || /Board|sh-board|shared-ui-board|ui\/board\//.test(`${m.text()} ${m.location().url}`)
+    page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text()) && fromBoard(m)) errors.push(m.text()) })
     try {
       if (renders) await page.addInitScript(countRenders)
-      await page.goto(`${stand.url}?route=/__shared-ui`)
+      await page.goto(`${stand.url}?route=/__shared-ui${strict ? '&strict=1' : ''}`)
       await ready(page)
       await run(page)
       assert.deepEqual(errors, [])
@@ -245,6 +248,96 @@ describe('Доска src/shared/ui/board на стенде /__shared-ui', { skip
     await more(page, 'queue').click()
     assert.deepEqual((await ids(page, 'queue')).slice(20, 22), [401, 20])
   }))
+
+  it('колонка ровно из одной порции: брошенная в конец остаётся на виду', () => open(async (page) => {
+    await page.evaluate(() => { for (let id = 21; id <= 45; id += 1) window.__boardDemo.remove(id) })
+    await frames(page)
+    assert.deepEqual(await ids(page, 'queue'), range(1, 20))
+    assert.equal(await more(page, 'queue').count(), 0)
+    await drag(page, 401, card(page, 20), 0.9)
+    assert.equal((await drops(page))[0].place, 'end')
+    assert.deepEqual(await ids(page, 'queue'), [...range(1, 20), 401])
+  }))
+
+  it('доску убрали или сменили набор посреди переноса — жест снят, ничего не записано', () => open(async (page) => {
+    // Живой жест забирает Escape себе.
+    const escapeTaken = () => page.evaluate(() => {
+      const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      document.body.dispatchEvent(event)
+      return event.defaultPrevented
+    })
+    const leftovers = () => page.locator('.sh-board__ghost, .sh-board__veil, .sh-board__slot, .sh-board.is-dragging').count()
+    await lift(page, 1)
+    await change(page, 'flag', 'mounted', false)
+    assert.equal(await leftovers(), 0)
+    assert.equal(await escapeTaken(), false, 'доску убрали')
+    await release(page)
+    await change(page, 'flag', 'mounted', true)
+    await lift(page, 1)
+    await change(page, 'boardKey', 'b')
+    assert.equal(await leftovers(), 0)
+    assert.equal(await escapeTaken(), false, 'другой набор')
+    await release(page)
+    assert.deepEqual(await drops(page), [])
+    await drag(page, 1, card(page, 5))
+    assert.equal((await drops(page)).length, 1, 'следующий перенос работает')
+  }))
+
+  it('указатель потерян (pointercancel или кнопки уже нет) — перенос отменён', () => open(async (page) => {
+    await page.evaluate(() => window.addEventListener('pointerdown', (e) => { window.__pointer = e.pointerId }, true))
+    for (const type of ['pointercancel', 'pointermove']) {
+      await lift(page, 1)
+      await over(page, card(page, 5))
+      await page.evaluate((name) => window.dispatchEvent(new PointerEvent(name, { pointerId: window.__pointer, buttons: 0 })), type)
+      await frames(page)
+      assert.equal(await page.locator('.sh-board__ghost, .sh-board__veil, .sh-board__slot').count(), 0, type)
+      await release(page)
+    }
+    assert.deepEqual(await drops(page), [])
+    await drag(page, 1, card(page, 5))
+    assert.equal((await drops(page)).length, 1, 'следующий перенос работает')
+  }))
+
+  it('canMove функцией: переносятся только разрешённые карточки, право проверяется и в момент броска', () => open(async (page) => {
+    await flag(page, 'odd', true)
+    const movable = (id) => card(page, id).evaluate((el) => el.parentElement.dataset.movable ?? null)
+    assert.deepEqual([await movable(1), await movable(2), await movable(3)], ['true', null, 'true'])
+    const box = await title(page, 2).boundingBox()
+    await page.mouse.move(box.x + 30, box.y + 8)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 400, box.y + 100, { steps: 5 })
+    await frames(page)
+    assert.equal(await page.locator('.sh-board__ghost').count(), 0)
+    await release(page)
+    await drag(page, 3, body(page, 'empty'))
+    assert.deepEqual((await drops(page)).map((d) => d.id), [3])
+    await lift(page, 5)
+    await over(page, body(page, 'empty'))
+    await change(page, 'flag', 'canMove', false)
+    await release(page)
+    assert.equal((await drops(page)).length, 1, 'право сняли, пока несли')
+  }))
+
+  it('выключенное действие колонки не нажимается и включается обратно', () => open(async (page) => {
+    const clear = column(page, 'work').getByRole('button', { name: 'Убрать все карточки' })
+    await flag(page, 'actionOff', true)
+    assert.equal(await clear.isDisabled(), true)
+    await clear.click({ force: true })
+    await frames(page)
+    assert.deepEqual(await ids(page, 'work'), range(401, 405))
+    await flag(page, 'actionOff', false)
+    await clear.click()
+    await frames(page)
+    assert.deepEqual(await ids(page, 'work'), [])
+  }))
+
+  it('в StrictMode, как в приложении, перенос сообщается один раз и открывает одну лишнюю карточку', () => open(async (page) => {
+    assert.equal(await page.evaluate(() => window.__demoMounts), 2, 'эффекты запущены дважды')
+    await drag(page, 401, more(page, 'queue'))
+    assert.equal((await drops(page)).length, 1)
+    assert.deepEqual(await ids(page, 'queue'), [...range(1, 20), 401])
+    assert.equal(await page.locator('.sh-board__ghost, .sh-board__veil').count(), 0)
+  }, { strict: true }))
 
   it('взяли последнюю показанную — заглушка стоит в конце показанных', () => open(async (page) => {
     await lift(page, 20)
