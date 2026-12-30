@@ -139,7 +139,7 @@ export default function DocCheckFormModal({
   request, status, objects, counterpartyOptions, employees, labelSuggestions,
   hasBoardFields, hasCardFields, canEditCreated, canEditNumber = canEditCreated, creatorOnly = false, ownObjects, ownObjectsFailed = false, fixedType = null,
   hasTenderField = false, tenders = null, tendersFailed = false,
-  onSave, onClose, onEnteredChange,
+  onSave, onClose, onEnteredChange, onSavingChange,
 }) {
   const [form, setForm] = useState(() => (request
     ? {
@@ -174,6 +174,12 @@ export default function DocCheckFormModal({
     onEnteredChange?.(entered)
     return () => onEnteredChange?.(false)
   }, [entered, onEnteredChange])
+  // Пока форма пишет, ссылка на другую заявку ждёт (страница).
+  useEffect(() => {
+    if (!saving) return undefined
+    onSavingChange?.(true)
+    return () => onSavingChange?.(false)
+  }, [saving, onSavingChange])
   // Без этих полей вставка их не шлёт — в базе они берут значения по умолчанию.
   const showWorkFields = !!request && hasBoardFields && !creatorOnly
   // Ссылка на письмо — только в правке заявки, где она уже стоит (при создании её не вводят).

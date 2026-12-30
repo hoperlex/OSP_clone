@@ -74,6 +74,13 @@ describe('Окно заявки: клавиши, окна поверх, фоку
   const tab = (v, name) => win(v).getByRole('tab', { name, exact: true })
   const clickOutside = (v) => v.page.mouse.click(5, 5)
   const navigate = (v, path) => v.page.evaluate((to) => window.__navigate(to), path)
+  // Ответ базы, который тест придерживает (hold.wait) и отпускает сам.
+  const gate = (v, name) => v.page.evaluate((key) => {
+    window.__gates ||= {}
+    window.__releases ||= {}
+    window.__gates[key] = new Promise((done) => { window.__releases[key] = done })
+  }, name)
+  const release = (v, name) => v.page.evaluate((key) => window.__releases[key](), name)
 
   it('ДП/ДС без введённого: окно берёт фокус, закрывается по Escape и щелчку мимо, фокус — на карточку', async () => {
     await run(DP, '', async (v) => {
@@ -194,6 +201,8 @@ describe('Окно заявки: клавиши, окна поверх, фоку
       return !document.querySelector('.s3-doc-preview').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
     })
     assert.equal(took, false, 'вставка под просмотром')
+    // Tab мог уйти в документ (iframe): клавиш оттуда страница не получает.
+    await preview.evaluate((el) => el.focus())
     await v.page.keyboard.press('Escape')
     await preview.waitFor({ state: 'detached' })
     await stays(v, 'Escape в просмотре')
@@ -325,20 +334,29 @@ describe('Окно заявки: клавиши, окна поверх, фоку
     })
   })
 
-  it('Escape в окне-оповещении поверх окна заявки его не закрывает', async () => {
-    // Роль, которую о назначениях спрашивают на каждое возвращение на вкладку.
-    await run(DP, '&dcDpc=1&dpAlert=1&dpRecipient=0&asRole=lawyer&asUser=lawyer-1&asName=Тестов%20Тест', async (v) => {
-      await open(v, 'dcr-2')
-      await win(v).locator('.dcr-doc-chip').first().waitFor()
-      await v.page.evaluate(() => { window.__addAssigned('dcr-1', 'assignee'); document.dispatchEvent(new Event('visibilitychange')) })
-      const alert = v.page.locator('.dpa-dialog')
-      await alert.waitFor()
-      await v.page.keyboard.press('Escape')
-      await tabStays(v, '.dpa-dialog', 4)
-      await stays(v, 'Escape в оповещении')
-      assert.equal(await alert.count(), 1)
+  // Роль, которую о назначениях спрашивают на каждое возвращение на вкладку.
+  const ALERT = '&dcDpc=1&dpAlert=1&dpRecipient=0&asRole=lawyer&asUser=lawyer-1&asName=Тестов%20Тест'
+  const raiseAlert = async (v) => {
+    await v.page.evaluate(() => { window.__addAssigned('dcr-1', 'assignee'); document.dispatchEvent(new Event('visibilitychange')) })
+    const alert = v.page.locator('.dpa-dialog')
+    await alert.waitFor()
+    return alert
+  }
+
+  // Уведомления ведёт «база» доски ДП/ДС (docCheck=1) — странице «Заявок на ДС» оповещение достаётся так же, как в App.jsx.
+  for (const [name, screen, extra, id] of [['ДП/ДС', DP, '', 'dcr-2'], ['«Заявки на ДС»', DS, '&docCheck=1', 'd2']]) {
+    it(`${name}: Escape в окне-оповещении поверх окна заявки его не закрывает, Tab из оповещения не уходит`, async () => {
+      await run(screen, `${extra}${ALERT}`, async (v) => {
+        await open(v, id)
+        await win(v).locator('.dcr-doc-chip').first().waitFor()
+        const alert = await raiseAlert(v)
+        await v.page.keyboard.press('Escape')
+        await tabStays(v, '.dpa-dialog', 4)
+        await stays(v, 'Escape в оповещении')
+        assert.equal(await alert.count(), 1)
+      })
     })
-  })
+  }
 
   it('окна «Заявок на ДС» с вводом поверх окна: Escape не закрывает ни их, ни окно заявки, Tab из них не уходит', async () => {
     await run(DS, '', async (v) => {
@@ -371,7 +389,7 @@ describe('Окно заявки: клавиши, окна поверх, фоку
   })
 
   it('история: читается постранично, сбой — «Повторить», своя запись перечитывает', async () => {
-    await run(DS, '', async (v) => {
+    await run(DS, '&dcSto=1', async (v) => {
       await v.page.evaluate(() => {
         const rows = Array.from({ length: 1001 }, (_, i) => ({ id: `h${String(i).padStart(4, '0')}`, dc_request_id: 'd2', event_type: 'field_updated',
           description: `Поле: ${i} → ${i + 1}`, changed_by_name: 'Тестов', changed_by_role: 'admin', changed_at: new Date(Date.UTC(2026, 0, 1) + i * 1000).toISOString() }))
@@ -390,6 +408,412 @@ describe('Окно заявки: клавиши, окна поверх, фоку
       assert.equal(await last.locator('.dc-history-event').innerText(), 'Поле')
       assert.equal(await last.locator('.dc-history-text').innerText(), '0 → 1')
       assert.equal(await last.locator('.dc-history-who').innerText(), 'Тестов (admin)')
+      // Своя запись: пока она без ответа, открыли «Историю» — после ответа новая строка встаёт наверх без переоткрытия.
+      await tab(v, 'Общая').click()
+      await gate(v, 'write')
+      await v.page.evaluate(() => { window.__fakeHold = (q) => (q.table === 'dc_requests' && q.op === 'update' ? { wait: window.__gates.write } : {}) })
+      await win(v).locator('.dc-box', { hasText: 'Расчётная часть' }).locator('.dc-status-picker .fdrop-trigger').click()
+      await v.page.locator('.fdrop-panel .fdrop-option').nth(1).click()
+      await tab(v, 'История').click()
+      await win(v).locator('.dc-history li').nth(1000).waitFor()
+      const before = await win(v).locator('.dc-history li').count()
+      await release(v, 'write')
+      await v.page.waitForFunction((n) => document.querySelectorAll('.dcb-window .dc-history li').length > n, before)
+      assert.equal(await win(v).locator('.dc-history li', { hasText: /СТО/ }).count(), 1)
     })
   })
+
+  // ── Фокус ушёл из документа просмотра ──
+  // Документ — в iframe с другого адреса, как настоящий: клавиш из него страница не получает, и фокус по Tab выходит сам.
+  const remoteFiles = async (v) => {
+    await v.page.route('https://fake-s3.invalid/**', (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<button>В документе</button>' }))
+    await v.page.evaluate(() => {
+      window.__fakeRemoteFiles = true
+      // «Хранилище» стенда отдаёт только известные ему файлы.
+      window.__fakeFiles ||= {}
+      for (const d of window.__fakeDb.s3_documents) window.__fakeFiles[d.s3_key] ||= 'data:application/pdf;base64,JVBERi0xLjQ='
+    })
+  }
+  const activePlace = (v) => v.page.evaluate(() => {
+    const el = document.activeElement
+    if (!el || el === document.body) return 'body'
+    return el.closest('.s3-doc-preview') ? (el.tagName === 'IFRAME' ? 'iframe' : 'preview') : `${el.tagName} ${el.className}`
+  })
+  const tabOut = async (v, opener) => {
+    await opener.click()
+    const preview = v.page.locator('.s3-doc-preview')
+    const inDocument = v.page.frameLocator('.s3-doc-preview iframe').getByRole('button', { name: 'В документе' })
+    await inDocument.click()
+    for (let i = 0; i < 5; i += 1) {
+      await v.page.keyboard.press('Tab')
+      assert.match(await activePlace(v), /^(preview|iframe)$/, `Tab №${i + 1} из документа`)
+    }
+    // Из просмотра назад по Tab — снова в документ.
+    await preview.evaluate((el) => el.focus())
+    await v.page.keyboard.press('Shift+Tab')
+    assert.equal(await activePlace(v), 'iframe', 'iframe — в круге Tab')
+    await inDocument.click()
+    await v.page.keyboard.press('Tab')
+    await v.page.keyboard.press('Escape')
+    await preview.waitFor({ state: 'detached' })
+    await stays(v, 'Escape после ухода из документа')
+  }
+
+  it('ДП/ДС: фокус ушёл из документа просмотра — не на окно под ним; Escape закрывает только просмотр, следующий — окно', async () => {
+    await run(DP, '&dcChatFiles=1', async (v) => {
+      await remoteFiles(v)
+      await open(v, 'dcr-2')
+      await tabOut(v, win(v).getByRole('button', { name: `Просмотр ${DP_FILE}` }))
+      await v.page.keyboard.press('Escape')
+      await gone(v)
+      await open(v, 'dcr-3')
+      await tabOut(v, win(v).locator('.dc-talk-file-name').first())
+      // Клавиша из окна под просмотром (фокус всё же там) — тоже просмотру.
+      await win(v).locator('.dc-talk-file-name').first().click()
+      await v.page.locator('.s3-doc-preview').waitFor()
+      await win(v).locator('.modal-close').evaluate((el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+      await v.page.locator('.s3-doc-preview').waitFor({ state: 'detached' })
+      await stays(v, 'Escape из окна под просмотром')
+    })
+  })
+
+  it('«Заявки на ДС»: фокус ушёл из документа просмотра — возвращается в него; Escape закрывает только просмотр', async () => {
+    await run(DS, '&dcTalk=1', async (v) => {
+      await remoteFiles(v)
+      await open(v, 'd2')
+      await win(v).locator('.dc-talk-msg').first().waitFor()
+      await tabOut(v, win(v).locator('.rq-docs').getByRole('button', { name: /^Просмотр .*\.pdf/ }).first())
+    })
+  })
+
+  it('чужое модальное окно поверх просмотра: фокус и Escape — его, просмотр остаётся', async () => {
+    await run(DP, ALERT, async (v) => {
+      await open(v, 'dcr-2')
+      await win(v).getByRole('button', { name: `Просмотр ${DP_FILE}` }).click()
+      const preview = v.page.locator('.s3-doc-preview')
+      await preview.waitFor()
+      const alert = await raiseAlert(v)
+      await alert.locator('button').last().focus()
+      assert.ok(await inside(v, '.dpa-dialog'), 'фокус не отнят у оповещения')
+      await alert.locator('button').last().evaluate((el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+      await v.page.waitForTimeout(150)
+      assert.equal(await preview.count(), 1, 'Escape оповещения не закрывает просмотр')
+    })
+  })
+
+  it('имя файла, правленное в просмотре, — введённое: ссылка на другую заявку спрашивает', async () => {
+    await run(DP, '', async (v) => {
+      await open(v, 'dcr-2')
+      await win(v).getByRole('button', { name: `Просмотр ${DP_FILE}` }).click()
+      const preview = v.page.locator('.s3-doc-preview')
+      await preview.getByRole('button', { name: 'Переименовать' }).click()
+      await preview.getByRole('textbox', { name: 'Новое имя файла' }).fill('Другое имя')
+      v.answer = false
+      await navigate(v, '/doc-check-requests?request=dcr-3')
+      await v.page.waitForFunction(() => !window.location.search.includes('request='))
+      await v.page.waitForTimeout(200)
+      assert.deepEqual(v.dialogs, [UNSAVED])
+      assert.equal(await preview.getByRole('textbox', { name: 'Новое имя файла' }).inputValue(), 'Другое имя')
+    })
+  })
+
+  // ── Ссылка на другую заявку, пока форма пишет ──
+  const saveHeld = async (v, op, reply = {}) => {
+    await gate(v, 'save')
+    await v.page.evaluate(([kind, extra]) => {
+      window.__fakeHold = (q) => (q.table === 'doc_check_requests' && q.op === kind ? { wait: window.__gates.save, ...extra } : {})
+    }, [op, reply])
+  }
+  const linkWaits = async (v, form) => {
+    await navigate(v, '/doc-check-requests?request=dcr-3')
+    await v.page.waitForTimeout(300)
+    assert.deepEqual(v.dialogs, [], 'пока пишется — без вопроса')
+    assert.equal(await form.count(), 1)
+  }
+  const number = (v) => win(v).locator('.dc-detail-head .dc-chip--id').innerText()
+
+  for (const [what, failed] of [['записалась — форма закрывается, новая заявка открывается без вопроса', false],
+    ['отказ — форма с набранным на месте, вопрос как обычно', true]]) {
+    it(`ссылка на другую заявку, пока форма пишет: ${what}`, async () => {
+      await run(DP, '', async (v) => {
+        await open(v, 'dcr-2')
+        const first = await number(v)
+        await win(v).locator('.dc-detail-actions').getByRole('button', { name: 'Изменить' }).click()
+        const form = v.page.locator('.dc-form-modal')
+        await form.getByRole('textbox', { name: /Примечание/ }).fill('Пишется')
+        await saveHeld(v, 'update', failed ? { error: { message: 'сбой записи' } } : {})
+        await form.getByRole('button', { name: 'Сохранить' }).click()
+        v.answer = !failed
+        await linkWaits(v, form)
+        await release(v, 'save')
+        if (failed) {
+          // Сообщение об отказе, затем вопрос ссылки.
+          for (let i = 0; i < 50 && v.dialogs.length < 2; i += 1) await v.page.waitForTimeout(100)
+          await v.page.waitForTimeout(200)
+          assert.match(v.dialogs[0], /Не удалось сохранить заявку/)
+          assert.deepEqual(v.dialogs.slice(1), [UNSAVED])
+          assert.equal(await form.getByRole('textbox', { name: /Примечание/ }).inputValue(), 'Пишется')
+          assert.equal(await number(v), first)
+        } else {
+          await form.waitFor({ state: 'detached' })
+          await v.page.waitForFunction((was) => document.querySelector('.dc-detail-head .dc-chip--id')?.textContent !== was, first)
+          assert.deepEqual(v.dialogs, [])
+        }
+      })
+    })
+  }
+
+  it('ссылка на заявку, пока создаётся новая: ждёт записи и открывается без вопроса', async () => {
+    await run(DP, '', async (v) => {
+      await v.page.getByRole('button', { name: '+ Новая заявка' }).click()
+      const form = v.page.locator('.dc-form-modal')
+      await form.getByRole('textbox', { name: /Примечание/ }).fill('Новая по письму')
+      await saveHeld(v, 'insert')
+      await form.getByRole('button', { name: /Сохранить|Создать|Добавить/ }).last().click()
+      await linkWaits(v, form)
+      await release(v, 'save')
+      await form.waitFor({ state: 'detached' })
+      await win(v).waitFor()
+      assert.deepEqual(v.dialogs, [])
+    })
+  })
+
+  it('записанная форма закрывает только себя: открытая за время записи другая остаётся', async () => {
+    await run(DP, '', async (v) => {
+      await v.page.getByRole('button', { name: '+ Новая заявка' }).click()
+      const form = v.page.locator('.dc-form-modal')
+      await form.getByRole('textbox', { name: /Примечание/ }).fill('Первая')
+      await saveHeld(v, 'insert')
+      await form.getByRole('button', { name: /Сохранить|Создать|Добавить/ }).last().click()
+      // Затемнение формы мышь не пропускает — нажимаем «+» колонки из кода, как это сделал бы Enter на нём.
+      await v.page.locator('.sh-board').getByRole('button', { name: /^Добавить заявку:/ }).first().evaluate((el) => el.click())
+      await release(v, 'save')
+      await v.page.waitForFunction(() => window.__supabaseStats.active === 0)
+      await v.page.waitForTimeout(300)
+      assert.equal(await form.count(), 1)
+    })
+  })
+
+  // ── Реестр и Signal после сохранения формы ──
+  it('после сохранения формы «Открыть в реестре» и «Экспортировать в Signal» появляются без переоткрытия, не мигают; поздний ответ прежнего чтения не берётся', async () => {
+    await run(DP, '&dcRegistry=1&signal=1&signalUpload=1', async (v) => {
+      await gate(v, 'registry')
+      await gate(v, 'signal')
+      await v.page.evaluate(() => {
+        const db = window.__fakeDb
+        db.s3_documents.push({ id: 't-signal', owner_type: 'doc_check_request', owner_id: 'dcr-4', doc_category: null, file_name: 'Скан.pdf',
+          s3_key: 'doc-check/dcr-4/scan.pdf', created_at: '2026-11-20T09:00:00Z' })
+        window.__fakeTouch('s3_documents')
+        const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+        const context = () => (window.__linked
+          ? json(200, { contract: { id: 'k-new', displayId: 3333, recordType: 'dp' }, current: null, signalLink: null, linkChoice: true, filesList: true })
+          : json(404, { error: 'Не найдено', code: 'not_found' }))
+        // Первые чтения — из открытия окна: отвечают поздно и тем, что было до записи.
+        let signalCalls = 0
+        window.__signal.routes.unshift({ method: 'GET', re: /^\/api\/signal\/requests\/dcr-4\/upload$/, run: async () => {
+          if (signalCalls++) return context()
+          const before = context()
+          await window.__gates.signal
+          return before
+        } })
+        let registryReads = 0
+        window.__fakeHold = (q) => {
+          if (q.table === 'contracts' && q.op === 'select' && q.filters.some((f) => f.col === 'doc_check_request_id')) {
+            if (!registryReads++) return { wait: window.__gates.registry, stale: true }
+            return { delay: 400 }
+          }
+          return q.table === 'doc_check_requests' && q.op === 'update' ? { delay: 200 } : {}
+        }
+        // Триггер базы: записали заявку — документ внесён в реестр.
+        const previous = window.__fakeAfter.doc_check_requests
+        window.__fakeAfter.doc_check_requests = (op, row, old) => {
+          previous?.(op, row, old)
+          if (op !== 'update' || row.id !== 'dcr-4' || window.__linked) return
+          window.__linked = true
+          db.contracts.push({ ...db.contracts.find((c) => c.id === 'k-dcr-2'), id: 'k-new', display_id: 3333, contract_number: 'НОВ-1', doc_check_request_id: 'dcr-4' })
+          window.__fakeTouch('contracts')
+        }
+      })
+      await open(v, 'dcr-4')
+      await win(v).locator('.dcr-doc-chip').first().waitFor()
+      const registry = win(v).locator('.dc-detail-registry')
+      const exporting = win(v).locator('button[title="Экспортировать в Signal"]')
+      assert.equal(await registry.count() + await exporting.count(), 0)
+      const form = v.page.locator('.dc-form-modal')
+      const save = async (note) => {
+        await win(v).locator('.dc-detail-actions').getByRole('button', { name: 'Изменить' }).click()
+        await form.getByRole('textbox', { name: /Примечание/ }).fill(note)
+        await form.getByRole('button', { name: 'Сохранить' }).click()
+        await form.waitFor({ state: 'detached' })
+      }
+      await save('Первая правка')
+      await registry.waitFor()
+      await exporting.first().waitFor()
+      await release(v, 'registry')
+      await release(v, 'signal')
+      await v.page.waitForTimeout(400)
+      assert.equal(await registry.count(), 1, 'поздний ответ реестра не берётся')
+      assert.ok(await exporting.count() > 0, 'поздний ответ Signal не берётся')
+      // Следующая запись перечитывает, прежние на время чтения не пропадают.
+      await win(v).evaluate((el) => {
+        window.__blink = []
+        new MutationObserver(() => {
+          if (!el.querySelector('.dc-detail-registry')) window.__blink.push('реестр')
+          if (!el.querySelector('button[title="Экспортировать в Signal"]')) window.__blink.push('signal')
+        }).observe(el, { childList: true, subtree: true })
+      })
+      await save('Вторая правка')
+      await v.page.waitForTimeout(900)
+      assert.deepEqual(await v.page.evaluate(() => window.__blink), [])
+    })
+  })
+
+  // ── Что перечитывается и что не трогается ──
+  const reads = (v, table) => v.page.evaluate((t) => window.__supabaseStats.requests.filter((r) => r.table === t && r.op === 'select').length, table)
+
+  it('«История» перечитывается после записи ссылки Larix и файла, ответивших уже при открытой «Истории»', async () => {
+    await run(DP, '', async (v) => {
+      await open(v, 'dcr-2')
+      await win(v).locator('.dcr-doc-chip').first().waitFor()
+      const reread = async (what, start) => {
+        await gate(v, what)
+        await start()
+        await tab(v, 'История').click()
+        await win(v).locator('.dc-history li').or(win(v).getByText('Изменений пока нет')).first().waitFor()
+        const before = await reads(v, 'doc_check_request_audit_log')
+        await release(v, what)
+        await v.page.waitForFunction((n) => window.__supabaseStats.requests
+          .filter((r) => r.table === 'doc_check_request_audit_log' && r.op === 'select').length > n, before, { timeout: 5000 })
+          .catch(() => assert.fail(`«История» не перечитана после записи: ${what}`))
+        await tab(v, 'Общая').click()
+      }
+      await reread('larix', async () => {
+        await v.page.evaluate(() => { window.__fakeHold = (q) => (q.table === 'doc_check_requests' && q.op === 'update' ? { wait: window.__gates.larix } : {}) })
+        const field = win(v).getByRole('textbox', { name: 'Ссылка Larix' })
+        await field.fill('cpm.su10.larix.ru/contract/7')
+        await field.press('Enter')
+      })
+      await reread('file', async () => {
+        await v.page.evaluate(() => { window.__fakeHold = (q) => (q.table === 's3_documents' && q.op === 'update' ? { wait: window.__gates.file } : {}) })
+        await win(v).locator('.rq-doc-move').first().press('Enter')
+        await v.page.getByRole('menuitem').first().click()
+      })
+    })
+  })
+
+  it('возвращение на «Общую» читает файлы и ссылку Larix заново', async () => {
+    await run(DP, '', async (v) => {
+      await open(v, 'dcr-2')
+      await win(v).locator('.dcr-doc-chip').first().waitFor()
+      await tab(v, 'История').click()
+      await v.page.evaluate(() => {
+        window.__fakeDb.s3_documents.push({ id: 't-late', owner_type: 'doc_check_request', owner_id: 'dcr-2', doc_category: null,
+          file_name: 'Пришёл позже.pdf', s3_key: 'doc-check/dcr-2/late.pdf', created_at: '2026-11-20T09:00:00Z' })
+        window.__fakeTouch('s3_documents')
+        window.__fakeDb.doc_check_requests.find((r) => r.id === 'dcr-2').larix_url = 'cpm.su10.larix.ru/later'
+        window.__fakeTouch('doc_check_requests')
+      })
+      await tab(v, 'Общая').click()
+      await win(v).locator('.dcr-doc-chip', { hasText: 'Пришёл позже.pdf' }).waitFor({ timeout: 5000 })
+      await win(v).locator('.dc-larix-link a', { hasText: 'larix.ru/later' }).waitFor({ timeout: 5000 })
+    })
+  })
+
+  it('сообщения под просмотром файла прочитанными не становятся — только когда переписка снова видна', async () => {
+    await run(DP, '&asUser=user-1&dcTalkSince=0&dcComments=2', async (v) => {
+      await gate(v, 'talk')
+      await v.page.evaluate(() => {
+        window.__fakeDb.s3_documents.push({ id: 't-scan', owner_type: 'doc_check_request', owner_id: 'dcr-3', doc_category: null,
+          file_name: 'Скан.pdf', s3_key: 'doc-check/dcr-3/scan.pdf', created_at: '2026-11-20T09:00:00Z' })
+        window.__fakeTouch('s3_documents')
+        window.__fakeHold = (q) => (q.table === 'doc_check_request_comments' && q.op === 'select' ? { wait: window.__gates.talk } : {})
+      })
+      await open(v, 'dcr-3')
+      await win(v).getByRole('button', { name: 'Просмотр Скан.pdf' }).click()
+      await v.page.locator('.s3-doc-preview').waitFor()
+      await release(v, 'talk')
+      await win(v).locator('.dc-talk-msg').first().waitFor()
+      await v.page.waitForTimeout(400)
+      const seen = () => v.page.evaluate(() => window.__fakeDb.doc_check_talk_reads['user-1']?.seen['dcr-3'] || 0)
+      assert.equal(await seen(), 0, 'под просмотром')
+      await v.page.keyboard.press('Escape')
+      await v.page.waitForFunction(() => window.__fakeDb.doc_check_talk_reads['user-1']?.seen['dcr-3'] > 0)
+    })
+  })
+
+  it('заявка пропала из списка, пока открыта форма: окно под ней закрывается, фокус остаётся в форме', async () => {
+    await run(DP, '', async (v) => {
+      await open(v, 'dcr-2')
+      await win(v).locator('.dc-detail-actions').getByRole('button', { name: 'Изменить' }).click()
+      const form = v.page.locator('.dc-form-modal')
+      const note = form.getByRole('textbox', { name: /Примечание/ })
+      await note.fill('Набрано')
+      // Тихое перечитывание — по возвращении на вкладку не чаще раза в полминуты: «проматываем» часы.
+      await v.page.evaluate(() => {
+        const now = Date.now
+        Date.now = () => now() + 60000
+        window.__fakeDb.doc_check_requests = window.__fakeDb.doc_check_requests.filter((r) => r.id !== 'dcr-2')
+        window.__fakeTouch('doc_check_requests')
+        window.dispatchEvent(new Event('focus'))
+      })
+      await gone(v)
+      await v.page.waitForTimeout(150)
+      assert.ok(await note.evaluate((el) => el === document.activeElement), 'фокус — там же, в форме')
+    })
+  })
+
+  it('Escape, погашенный самим элементом окна (defaultPrevented), окно не закрывает', async () => {
+    await run(DP, '', async (v) => {
+      await open(v, 'dcr-2')
+      const button = win(v).locator('.modal-close')
+      await button.evaluate((el) => el.addEventListener('keydown', (e) => { if (e.key === 'Escape') e.preventDefault() }))
+      await button.focus()
+      await v.page.keyboard.press('Escape')
+      await stays(v, 'Escape погашен элементом')
+      await win(v).locator('.dc-detail-head h3').click()
+      await v.page.keyboard.press('Escape')
+      await gone(v)
+    })
+  })
+
+  for (const [what, failing] of [['прежние строки', false], ['прежний отказ', true]]) {
+    it(`«История»: поздний ответ прежнего чтения не берётся (${what})`, async () => {
+      await run(DP, '', async (v) => {
+        await gate(v, 'first')
+        await gate(v, 'write')
+        await v.page.evaluate((fail) => {
+          const db = window.__fakeDb
+          db.doc_check_request_audit_log = db.doc_check_request_audit_log.filter((r) => r.request_id !== 'dcr-2')
+          let first = true
+          window.__fakeHold = (q) => {
+            if (q.table === 'doc_check_requests' && q.op === 'update') return { wait: window.__gates.write }
+            if (q.table !== 'doc_check_request_audit_log' || q.op !== 'select' || !first) return {}
+            first = false
+            return fail ? { wait: window.__gates.first, error: { message: 'сбой' } } : { wait: window.__gates.first, stale: true }
+          }
+          if (fail) return
+          const previous = window.__fakeAfter.doc_check_requests
+          window.__fakeAfter.doc_check_requests = (op, row, old) => {
+            previous?.(op, row, old)
+            db.doc_check_request_audit_log.push({ id: 'h-new', request_id: row.id, event_type: 'registry_party_kept', description: 'Ссылка Larix добавлена',
+              changed_by_name: 'Тестов', changed_by_role: 'admin', changed_at: '2026-12-01T10:00:00Z' })
+            window.__fakeTouch('doc_check_request_audit_log')
+          }
+        }, failing)
+        await open(v, 'dcr-2')
+        const field = win(v).getByRole('textbox', { name: 'Ссылка Larix' })
+        await field.fill('cpm.su10.larix.ru/contract/9')
+        await field.press('Enter')
+        await tab(v, 'История').click()
+        await win(v).getByText('Загрузка…').waitFor()
+        await release(v, 'write')
+        const fresh = failing ? win(v).getByText('Изменений пока нет') : win(v).locator('.dc-history li', { hasText: 'Ссылка Larix добавлена' })
+        await fresh.waitFor()
+        await release(v, 'first')
+        await v.page.waitForTimeout(300)
+        assert.equal(await fresh.count(), 1, 'свежее на месте')
+        assert.equal(await win(v).getByText('Не удалось загрузить.').count(), 0)
+      })
+    })
+  }
 })

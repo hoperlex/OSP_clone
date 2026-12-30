@@ -4,6 +4,7 @@ import { composeFileName, fileNameProblem, splitFileName } from '../utils/fileRe
 import { previewKind } from '../utils/filePreview'
 import { downloadS3File, downloadSignedFile } from './FileDownload'
 import { keepTab } from '../utils/keepTab'
+import { useEntered } from './requests/windowsAbove'
 import { releaseTransformFor } from '../utils/estimatReleaseView'
 import { IconDownload, IconPencil } from './icons/ActionIcons'
 import './S3DocumentList.css'
@@ -23,8 +24,8 @@ const SheetPreview = lazy(() => import('./SheetPreview'))
 // У прочих файлов и без page ссылка прежняя.
 // source — необязательный источник для файла без ключа хранилища (файлы «ИИ-анализа»): { url({ download }) → Promise<ссылка>,
 // bytes() → Promise<байты> }; объект не должен меняться, пока открыт файл. Без source всё идёт по doc.s3_key.
-// modal — модальное окно поверх другого (окно заявки): роль dialog, фокус при открытии берёт само, Tab не выпускает, после
-// закрытия возвращает фокус туда, где он был.
+// modal — модальное окно поверх другого (окно заявки): роль dialog, фокус при открытии берёт само, Tab не выпускает (и из документа
+// в iframe), после закрытия возвращает фокус туда, где он был.
 
 export default function S3DocumentPreview({ doc, onClose, onRenamed, page = null, source = null, modal = false }) {
   const [url, setUrl] = useState(null)
@@ -39,6 +40,8 @@ export default function S3DocumentPreview({ doc, onClose, onRenamed, page = null
   const opener = useRef(undefined)
   if (opener.current === undefined) opener.current = typeof document === 'undefined' ? null : document.activeElement
   const editing = draft !== null
+  // Правка имени — несохранённое в окне заявки, как у плашки файла; без окна заявки отметка никуда не идёт.
+  useEntered(editing)
   const kind = previewKind(doc.mime_type, doc.file_name)
   const pdf = kind === 'pdf'
   const img = kind === 'image'
@@ -128,9 +131,10 @@ export default function S3DocumentPreview({ doc, onClose, onRenamed, page = null
   useEffect(() => {
     const handler = (e) => {
       if (modal) {
-        // Клавиши другого модального окна поверх (вход после истёкшей сессии) — не наши.
+        // Клавиши чужого модального окна поверх (вход после истёкшей сессии) — не наши. Окно, внутри которого стоит сам
+        // просмотр (окно заявки), не чужое: фокус мог оказаться в нём.
         const owner = e.target instanceof Element ? e.target.closest('[aria-modal="true"]') : null
-        if (owner && owner !== boxRef.current && !boxRef.current.contains(owner)) return
+        if (owner && !owner.contains(boxRef.current) && !boxRef.current.contains(owner)) return
         if (e.key === 'Tab') { keepTab(e, boxRef.current); return }
       }
       if (e.key !== 'Escape') return
@@ -231,6 +235,9 @@ export default function S3DocumentPreview({ doc, onClose, onRenamed, page = null
             </div>
           )}
         </div>
+        {/* Документ в iframe клавиш странице не отдаёт: Tab, ушедший из него вперёд, встретит эту метку и вернётся в окно, а не
+            уйдёт на окно под просмотром или на страницу. */}
+        {modal && <span tabIndex={0} data-tab-end="" onFocus={() => boxRef.current.focus({ preventScroll: true })} />}
       </div>
     </div>
   )

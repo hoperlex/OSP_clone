@@ -1,4 +1,4 @@
-const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), iframe, [tabindex]:not([tabindex="-1"]):not([data-tab-end])'
 
 // Tab не уходит из окна: с последнего — на первое и обратно.
 export function keepTab(e, node) {

@@ -117,17 +117,22 @@ export default function DocCheckDetailModal({
   const authorFiles = authorCandidate && authorId === currentUserId
   // Документ «Реестра по договорам» из этой заявки (contracts.doc_check_request_id: «Заключение ДП» — 20270225, «Проверка ДП/ДС» —
   // 20270228) — для «Открыть в реестре» (решение пользователя 24.11.2026). Читает только право «Договоры» — шлюз остальным договоры
-  // не отдаёт. Документ появляется и после правки заявки (база вносит её, пока заявка в «Новых»), поэтому — заново при правке.
+  // не отдаёт. Документ появляется и после правки заявки (база вносит её, пока заявка в «Новых»), поэтому — заново при правке и
+  // после её записи (historyRev): правка на экране раньше, чем в базе. Прежняя строка на время чтения остаётся.
   const canSeeRegistry = canView('contracts')
-  // Загрузка файлов заявки в Signal (DocCheckFiles → SignalUploadDialog): контекст — один раз на окно заявки, вкладки его не
-  // перечитывают. Есть ответ — у файлов значок «Экспортировать в Signal»; иной ответ — значка нет. Права решает сервер.
+  // Загрузка файлов заявки в Signal (DocCheckFiles → SignalUploadDialog): контекст читается с открытием окна и после каждой записи
+  // заявки (historyRev — договор заявки появляется и меняется от неё), вкладки его не перечитывают. Есть ответ — у файлов значок
+  // «Экспортировать в Signal»; договора нет или в нём отказано — значка нет; сбой связи при перечитывании прежний значок не снимает.
+  // Права решает сервер. Окно на каждую заявку своё (key на странице): чужой ответ в нём не остаётся.
   const [signalUpload, setSignalUpload] = useState(null)
   useEffect(() => {
     let cancelled = false
-    setSignalUpload(null)
-    signal.upload.context(request.id).then((ctx) => { if (!cancelled && ctx?.contract?.id) setSignalUpload(ctx) }, () => {})
+    const apply = (next) => { if (!cancelled) setSignalUpload(next) }
+    signal.upload.context(request.id).then(
+      (ctx) => apply(ctx?.contract?.id ? ctx : null),
+      (err) => { if (err?.status === 403 || err?.status === 404) apply(null) })
     return () => { cancelled = true }
-  }, [request.id])
+  }, [request.id, historyRev])
   const [registryDoc, setRegistryDoc] = useState(null)
   useEffect(() => {
     if (!canSeeRegistry) return undefined
@@ -148,7 +153,7 @@ export default function DocCheckDetailModal({
           () => { if (!cancelled) setRegistryDoc(doc) })
       })
     return () => { cancelled = true }
-  }, [canSeeRegistry, request.id, request.doc_type, request.object_id, request.counterparty_id, request.doc_number, request.deleted_at, refreshKey])
+  }, [canSeeRegistry, request.id, request.doc_type, request.object_id, request.counterparty_id, request.doc_number, request.deleted_at, refreshKey, historyRev])
 
   // Сообщения — сразу: переписка стоит на «Общей». Нажали на карточку — она уже читается (prefetchCard); иначе — свой запрос.
   // Перечитываются и при возврате на вкладку браузера (refreshKey).

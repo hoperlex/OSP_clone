@@ -172,6 +172,7 @@ export default function DocCheckRequestsPage() {
   const windowEntered = useRef(false)
   const setFormEntered = useCallback((on) => { formEntered.current = on }, [])
   const setWindowEntered = useCallback((on) => { windowEntered.current = on }, [])
+  const [formSaving, setFormSaving] = useState(false) // форма пишет: ссылка на другую заявку ждёт
   const [detailRefresh, setDetailRefresh] = useState(0)
   // Растёт после каждой записи заявки со страницы и из формы: открытая «История» перечитывается.
   const [historyRev, setHistoryRev] = useState(0)
@@ -380,6 +381,7 @@ export default function DocCheckRequestsPage() {
   // сначала заявка, затем файлы (база пускает автора к файлам своей заявки, пока она в «Новых»). Файл не загрузился — заявка
   // остаётся, причина — сообщением, остальные файлы грузятся.
   const handleSave = async (payload, files = [], { autoNumber = false } = {}) => {
+    const saved = formFor
     try {
       if (formFor?.request) {
         const prev = formFor.request
@@ -395,7 +397,8 @@ export default function DocCheckRequestsPage() {
         const notes = [renumberedText(renumbered, 'договору по этой заявке'), failedFilesText(failed)].filter(Boolean)
         if (notes.length) alert(notes.join('\n\n'))
       }
-      setFormFor(null)
+      // Закрываем только ту форму, что сохраняли.
+      setFormFor(current => (current === saved ? null : current))
       // Объект и контрагент приходят из базы встраиванием — перечитываем.
       await fetchRequests({ quiet: true })
     } catch (err) {
@@ -609,12 +612,13 @@ export default function DocCheckRequestsPage() {
   // Ссылка на заявку — /doc-check-requests?request=<id> (уведомление автору, 11.11.2026): после загрузки заявка открывается,
   // параметр снимается. Заявки нет или она не видна — просто доска. Открыта форма или другая заявка: без введённого они
   // закрываются, с введённым — вопрос; отказ оставляет всё как есть. О сообщении не спрашивает — его черновик сохранён.
+  // Форма пишет — ссылка ждёт (параметр на месте): после записи форма закроется сама, после отказа — вопрос, как обычно.
   const [searchParams, setSearchParams] = useSearchParams()
   const linkedId = searchParams.get('request')
   const openedRef = useRef(null)
   openedRef.current = { detailId, formFor }
   useEffect(() => {
-    if (!linkedId || loading) return
+    if (!linkedId || loading || formSaving) return
     const { detailId: openId, formFor: form } = openedRef.current
     if (linkedId !== openId && requests.some(r => r.id === linkedId)) {
       const typed = (form && formEntered.current) || (openId && windowEntered.current)
@@ -628,7 +632,7 @@ export default function DocCheckRequestsPage() {
       next.delete('request')
       return next
     }, { replace: true })
-  }, [linkedId, loading, requests, setSearchParams])
+  }, [linkedId, loading, formSaving, requests, setSearchParams])
   // Сколько фильтров панели выбрано (поиск — в шапке, не считается): число на кнопке «Фильтры» телефона.
   const activeFilters = [filterObjectIds, filterCounterpartyIds, filterTypes, filterAssignees]
     .filter(list => list.length > 0).length + (filterDeadline ? 1 : 0)
@@ -999,6 +1003,7 @@ export default function DocCheckRequestsPage() {
             onSave={handleSave}
             onClose={() => setFormFor(null)}
             onEnteredChange={setFormEntered}
+            onSavingChange={setFormSaving}
           />
         )}
       </WindowsAbove>
