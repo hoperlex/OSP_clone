@@ -439,6 +439,12 @@ describe('Окно заявки: клавиши, окна поверх, фоку
     if (!el || el === document.body) return 'body'
     return el.closest('.s3-doc-preview') ? (el.tagName === 'IFRAME' ? 'iframe' : 'preview') : `${el.tagName} ${el.className}`
   })
+  // Документ — в другом процессе: фокус по Tab переходит в него не сразу, и несколько миллисекунд страница видит body.
+  // Пережидаем только body: остался на нём — фокус потерян. Любое другое место читается сразу.
+  const settledPlace = async (v) => {
+    await v.page.waitForFunction(() => !!document.activeElement && document.activeElement !== document.body, null, { timeout: 2000 }).catch(() => {})
+    return activePlace(v)
+  }
   const tabOut = async (v, opener) => {
     await opener.click()
     const preview = v.page.locator('.s3-doc-preview')
@@ -446,14 +452,16 @@ describe('Окно заявки: клавиши, окна поверх, фоку
     await inDocument.click()
     for (let i = 0; i < 5; i += 1) {
       await v.page.keyboard.press('Tab')
-      assert.match(await activePlace(v), /^(preview|iframe)$/, `Tab №${i + 1} из документа`)
+      assert.match(await settledPlace(v), /^(preview|iframe)$/, `Tab №${i + 1} из документа`)
     }
     // Из просмотра назад по Tab — снова в документ.
     await preview.evaluate((el) => el.focus())
     await v.page.keyboard.press('Shift+Tab')
-    assert.equal(await activePlace(v), 'iframe', 'iframe — в круге Tab')
+    assert.equal(await settledPlace(v), 'iframe', 'iframe — в круге Tab')
     await inDocument.click()
     await v.page.keyboard.press('Tab')
+    // Выход из документа тоже не мгновенный: нажатый раньше Escape ушёл бы в документ.
+    await v.page.waitForFunction(() => document.activeElement?.classList.contains('s3-doc-preview'), null, { timeout: 2000 })
     await v.page.keyboard.press('Escape')
     await preview.waitFor({ state: 'detached' })
     await stays(v, 'Escape после ухода из документа')
