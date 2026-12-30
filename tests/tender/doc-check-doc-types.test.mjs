@@ -84,8 +84,9 @@ describe('Типы документа заявки: форма и доска', {
     await page.getByRole('button', { name: '+ Новая заявка' }).click()
     await form(page).waitFor()
   }
+  // Окно заявки после записи формы остаётся на экране (форма — поверх него): тогда карточку под ним не нажимаем.
   const edit = async (page, id) => {
-    await page.locator(`.dc-card[data-id="${id}"]`).first().click()
+    if (!await page.locator('.dc-detail-modal').count()) await page.locator(`.dc-card[data-id="${id}"]`).first().click()
     await page.locator('.dc-detail-modal').getByRole('button', { name: 'Изменить' }).click()
     await form(page).waitFor()
   }
