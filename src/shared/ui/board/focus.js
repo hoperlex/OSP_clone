@@ -10,9 +10,11 @@ function release(e) {
   box.removeEventListener('blur', release)
   box.removeEventListener('pointerdown', letGo)
 }
-// Нажали на доску, пока фокус на ней самой: отдаём его, и нажатие действует как обычно.
+// Нажали на доску: фокус, если он на ней, отдаём, и нажатие действует как обычно. Атрибут снимаем и без события blur: на
+// странице не в фокусе (открыта другая вкладка) Chromium его не шлёт, когда фокус переставляют, и атрибут оставался бы.
 function letGo(e) {
   e.currentTarget.blur()
+  release(e)
 }
 
 export function focusBoard(box) {

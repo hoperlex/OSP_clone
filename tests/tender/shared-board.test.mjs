@@ -937,6 +937,32 @@ describe('Доска src/shared/ui/board на стенде /__shared-ui', { skip
     assert.equal(await board(page).count(), 0)
   }, { viewport: LOW }))
 
+  it('фокус ушёл с доски без события blur (страница не в фокусе): нажатие на доску всё равно её не фокусирует', () => open(async (page) => {
+    // Chromium не шлёт blur, когда фокус переставляют на странице в фоновой вкладке. Playwright держит страницу «в фокусе»,
+    // поэтому событие не пускаем до доски сами.
+    await page.evaluate(() => window.addEventListener('blur', (e) => e.stopPropagation(), true))
+    await sent(page, 1)
+    await change(page, 'move', 1, 'folded')
+    await change(page, 'move', 1, 'queue')
+    assert.equal(await focused(page), 'название 1')
+    assert.equal((await boardState(page)).tabindex, '-1', 'blur не приходил — атрибут ещё стоит')
+    await clickGap(page, 'queue')
+    assert.deepEqual(await boardState(page), UNTOUCHED, 'после нажатия')
+    await pageDown(page, 'queue', 'после нажатия')
+  }, { viewport: LOW }))
+
+  it('окно браузера потеряло фокус: доска остаётся текущим элементом и атрибут не теряет', () => open(async (page) => {
+    await page.evaluate(() => window.__boardDemo.board().focusCard(40))
+    // Так приходит blur при уходе из окна: элемент остаётся document.activeElement.
+    await board(page).evaluate((el) => el.dispatchEvent(new FocusEvent('blur')))
+    await frames(page)
+    const { focused: on, tabindex } = await boardState(page)
+    assert.deepEqual([on, tabindex], [true, '-1'])
+    // Настоящий уход после этого атрибут снимает.
+    await page.keyboard.press('Tab')
+    assert.deepEqual(await boardState(page), UNTOUCHED, 'ушли клавишей')
+  }))
+
   it('обращения страницы: focusCard и isDragging', () => open(async (page) => {
     const focusCard = (id) => page.evaluate((value) => window.__boardDemo.board().focusCard(value), id)
     await focusCard(7)
