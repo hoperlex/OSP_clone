@@ -120,6 +120,7 @@ const FLAGS = [
   ['noTitle', 'название не помечено', false],
   ['pageRules', 'стили страницы после доски', false],
   ['uiWork', 'внутри раздела .ui-work', false],
+  ['plainWindow', 'окно без aria-modal', false],
   ['mounted', 'доска на странице', true],
 ]
 const STYLES = `
@@ -158,6 +159,7 @@ export default function BoardDemo() {
       lanes: () => lanes,
       flag,
       notice: setNotice,
+      window: setWindowFor,
       boardKey: setBoardKey,
       move: (id, column, place = 'none') => setLanes((prev) => moved(prev, id, column, place)),
       remove: (id) => setLanes((prev) => withoutItem(prev, id)),
@@ -255,7 +257,7 @@ export default function BoardDemo() {
         {log.map((line, i) => <li key={i}>{line}</li>)}
       </ol>
       {windowFor !== null && (
-        <div className="demo-window" role="dialog" aria-modal="true" aria-label="Окно стенда">
+        <div className="demo-window" role="dialog" aria-modal={flags.plainWindow ? undefined : 'true'} aria-label="Окно стенда">
           <button type="button" data-demo="window-move" onClick={() => move(windowFor, 'work')}>Перенести карточку</button>
           <button type="button" data-demo="window-close" onClick={() => setWindowFor(null)}>Закрыть окно</button>
         </div>

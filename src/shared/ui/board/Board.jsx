@@ -13,8 +13,12 @@ const CONTROLS = 'button:not([data-board-title]), input, select, textarea, label
 const OUTSIDE_CONTROLS = 'button, a, input, select, textarea, label, .fdrop, [role="menu"], [role="listbox"], [role="dialog"], [data-popup], [data-board-nodrag]'
 
 const sameItems = (a, b) => a.length === b.length && a.every((item, i) => item === b[i])
-// Окно поверх страницы, в котором доска не лежит.
+// Окно поверх страницы — такое, в котором доска не лежит: есть ли оно вообще и внутри ли него элемент.
 const modalOver = (box) => [...document.querySelectorAll('[aria-modal="true"]')].some((modal) => !modal.contains(box))
+const inModalOver = (box, el) => {
+  const modal = el?.closest?.('[aria-modal="true"]')
+  return !!modal && !modal.contains(box)
+}
 
 function Board({
   columns, getId, renderCard, renderMenu, boardKey = '', pageSize, canMove = false, canPlace = true, waiting = false,
@@ -161,8 +165,9 @@ function Board({
       if (!box || e.button !== 0 || e.pointerType !== 'mouse' || stopGesture.current || e.target.closest(OUTSIDE_CONTROLS)) return
       if (box.scrollWidth > box.clientWidth) stopGesture.current = panByDrag(e, box, endGesture)
     },
-    // Фокус на название карточки, а нет её на экране — на доску.
+    // Фокус на название карточки, а нет её на экране — на доску. Прежнюю карточку доска больше не догоняет.
     focusCard(id) {
+      followed.current = null
       const title = titleOf(String(id))
       const target = title?.offsetParent ? title : boardRef.current
       target?.focus({ preventScroll: true })
@@ -170,22 +175,33 @@ function Board({
     isDragging: () => dragging.current,
   }), [endGesture, titleOf])
 
-  // Фокус следует за карточкой и после переноса, отказа и удаления, пока человек не ушёл сам.
+  // Фокус следует за карточкой и после переноса, отказа и удаления, пока человек не ушёл сам: щёлкнул или перешёл фокусом
+  // в другое место. Окно поверх доски (о нём сказала страница — covered, или у него aria-modal) уходом не считается.
   useEffect(() => {
     const forget = (e) => {
-      if (!latest.current.covered && !e.target.closest?.('[aria-modal="true"]')) followed.current = null
+      if (!latest.current.covered && !inModalOver(boardRef.current, e.target)) followed.current = null
+    }
+    // Фокус на самой доске и внутри карточки — её же. Уходят и с клавиатуры, без единого щелчка.
+    const leave = (e) => {
+      const id = followed.current
+      if (id !== null && e.target !== boardRef.current && !itemOf(id)?.contains(e.target)) forget(e)
     }
     document.addEventListener('pointerdown', forget, true)
-    return () => document.removeEventListener('pointerdown', forget, true)
-  }, [])
+    document.addEventListener('focusin', leave, true)
+    return () => {
+      document.removeEventListener('pointerdown', forget, true)
+      document.removeEventListener('focusin', leave, true)
+    }
+  }, [itemOf])
   useLayoutEffect(() => {
     const id = followed.current
     if (id === null || menu || covered) return
     const box = boardRef.current
     const active = document.activeElement
     const title = titleOf(id)
-    // Фокус внутри самой карточки (на «⋮») — не уход: переедет она, и фокус вернётся на название.
-    if (itemOf(id)?.contains(active)) return
+    // Фокус внутри самой карточки (на «⋮») — не уход: переедет она, и фокус вернётся на название. В окне поверх доски —
+    // тоже: закроют его, и фокус вернётся к карточке.
+    if (itemOf(id)?.contains(active) || inModalOver(box, active)) return
     const target = title?.offsetParent ? title : box
     if (active && active !== document.body && active !== box && active !== target) followed.current = null
     // Поверх страницы открыто окно — фокус его, даже пока он ни на чём не стоит.

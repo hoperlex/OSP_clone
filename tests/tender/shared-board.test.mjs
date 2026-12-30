@@ -584,13 +584,108 @@ describe('Доска src/shared/ui/board на стенде /__shared-ui', { skip
     await release(page)
   }))
 
-  it('окно поверх доски: фокус доска не берёт, после закрытия — отдаёт карточке', () => open(async (page) => {
-    await menu(page, 1, 'В «работу» с окном')
-    assert.equal(await focused(page), 'страница')
-    await page.locator('[data-demo="window-move"]').click()
+  it('окно поверх доски: фокус доска не берёт, после закрытия — отдаёт карточке, а ушедшему не мешает', () => open(async (page) => {
+    // Окно без aria-modal доска знает только по covered.
+    for (const [plain, id] of [[false, 1], [true, 2]]) {
+      await flag(page, 'plainWindow', plain)
+      await menu(page, id, 'В «работу» с окном')
+      assert.equal(await focused(page), 'страница')
+      await page.locator('[data-demo="window-move"]').click()
+      await frames(page)
+      assert.equal(await focused(page), 'window-move', 'фокус остаётся в окне')
+      await page.locator('[data-demo="window-close"]').click()
+      await frames(page)
+      assert.equal(await focused(page), `название ${id}`)
+    }
+    // Фокус увели из-под окна: закрыли его — доска не забирает.
+    await menu(page, 3, 'В «работу» с окном')
+    await title(page, 5).evaluate((el) => el.focus())
+    await page.locator('[data-demo="window-close"]').evaluate((el) => el.click())
     await frames(page)
-    assert.equal(await focused(page), 'window-move', 'фокус остаётся в окне')
+    assert.equal(await focused(page), 'название 5')
+  }))
+
+  // Клавишами Tab до нужного элемента.
+  async function tabTo(page, target, key = 'Tab') {
+    for (let i = 0; i < 200; i += 1) {
+      await page.keyboard.press(key)
+      if (await target.evaluate((el) => el === document.activeElement)) return
+    }
+    assert.fail(`до элемента не дошли клавишей ${key}`)
+  }
+  // Действие меню с клавиатуры: фокус остаётся на перенесённой карточке 1, доска за ней следит.
+  async function moveFirstByKeys(page) {
+    await card(page, 1).locator('.demo-card__more').focus()
+    await page.keyboard.press('Enter')
+    await page.getByRole('menuitem', { name: 'В «работу»', exact: true }).press('Enter')
+    await frames(page)
+    assert.equal(await focused(page), 'название 1')
+  }
+
+  it('ушли с клавиатуры на другую карточку, и она пропала — фокус к прежней не прыгает', () => open(async (page) => {
+    await moveFirstByKeys(page)
+    await tabTo(page, title(page, 105), 'Shift+Tab')
+    await change(page, 'remove', 105)
+    assert.equal(await focused(page), 'страница')
+  }))
+
+  it('«Показать ещё»: пока кнопка есть, фокус на ней; последняя порция отдаёт его первой открытой карточке', () => open(async (page) => {
+    await moveFirstByKeys(page)
+    await tabTo(page, more(page, 'date'), 'Shift+Tab')
+    assert.match(await more(page, 'date').textContent(), /осталось 5/)
+    await page.keyboard.press('Enter')
+    await frames(page)
+    assert.equal(await focused(page), 'название 121')
+    await change(page, 'move', 5, 'empty')
+    assert.equal(await focused(page), 'название 121', 'к перенесённой из меню не вернулся')
+    await more(page, 'queue').focus()
+    await page.keyboard.press('Enter')
+    await frames(page)
+    assert.equal(await more(page, 'queue').evaluate((el) => el === document.activeElement), true, 'кнопка осталась')
+    await page.keyboard.press('Enter')
+    await frames(page)
+    assert.equal(await more(page, 'queue').count(), 0)
+    // Карточки 1 и 5 из колонки уехали: сорок первой по порядку открылась 43-я.
+    assert.equal(await focused(page), 'название 43')
+  }))
+
+  it('«Показать ещё» без помеченного названия отдаёт фокус доске', () => open(async (page) => {
+    await flag(page, 'noTitle', true)
+    await more(page, 'date').focus()
+    await page.keyboard.press('Enter')
+    await frames(page)
+    assert.equal(await focused(page), 'доска')
+  }))
+
+  it('focusCard снимает слежение, даже когда карточки на экране нет', () => open(async (page) => {
+    await moveFirstByKeys(page)
+    await page.evaluate(() => window.__boardDemo.board().focusCard(40))
+    assert.equal(await focused(page), 'доска')
+    await change(page, 'move', 5, 'empty')
+    assert.equal(await focused(page), 'доска')
+  }))
+
+  it('ушли на другую карточку, открыли, окно закрыли, а карточки уже нет — фокус к прежней не прыгает', () => open(async (page) => {
+    await moveFirstByKeys(page)
+    await tabTo(page, title(page, 105), 'Shift+Tab')
+    await page.keyboard.press('Enter')
+    assert.deepEqual(await page.evaluate(() => window.__opened), [105])
+    await change(page, 'window', 105)
+    await page.locator('[data-demo="window-close"]').focus()
+    await change(page, 'remove', 105)
     await page.locator('[data-demo="window-close"]').click()
+    await frames(page)
+    await page.evaluate(() => window.__boardDemo.board().focusCard(105))
+    await change(page, 'move', 5, 'empty')
+    assert.equal(await focused(page), 'доска')
+  }))
+
+  it('окно, о котором доске не сказали: щелчки и фокус в нём — не уход, после закрытия фокус у карточки', () => open(async (page) => {
+    await moveFirstByKeys(page)
+    await change(page, 'notice', true)
+    await change(page, 'move', 5, 'empty')
+    assert.equal(await focused(page), 'notice-close')
+    await page.locator('[data-demo="notice-close"]').click()
     await frames(page)
     assert.equal(await focused(page), 'название 1')
   }))

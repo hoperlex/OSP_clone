@@ -45,6 +45,18 @@ function BoardColumn({
     refocus.current = true
     api.collapse(column, !collapsed)
   }
+  // Последнее «Показать ещё» пропадает вместе с фокусом — он переходит на первую из открытых им карточек.
+  const bodyRef = useRef(null)
+  const revealedFrom = useRef(null)
+  useLayoutEffect(() => {
+    const index = revealedFrom.current
+    if (index === null) return
+    revealedFrom.current = null
+    const active = document.activeElement
+    if (active && active !== document.body) return
+    const title = bodyRef.current?.querySelectorAll(':scope > .sh-board__item')[index]?.querySelector('[data-board-title]')
+    ;(title ?? rootRef.current.closest('.sh-board')).focus()
+  }, [limit])
 
   const count = items.length
   const classes = ['sh-board__column', collapsed && 'is-collapsed', isOver && 'is-over'].filter(Boolean).join(' ')
@@ -77,6 +89,10 @@ function BoardColumn({
   const actions = api.actionsOf(column)
   const SortIcon = sortMode && SORT_ICON[sortMode]
   const slot = <div className="sh-board__slot" aria-hidden="true" />
+  const showMore = (e) => {
+    if (rest <= pageSize && document.activeElement === e.currentTarget) revealedFrom.current = shown.length
+    api.more(column)
+  }
   let empty = !hasSlot
   const cards = shown.map((item, index) => {
     const id = api.idOf(item)
@@ -116,12 +132,12 @@ function BoardColumn({
         )}
         <ActionButtons column={column} actions={actions.filter((a) => a.end)} api={api} />
       </header>
-      <div className="sh-board__body">
+      <div ref={bodyRef} className="sh-board__body">
         {cards}
         {hasSlot && slotBefore === null && slot}
         {empty && <p className="sh-board__empty">{emptyText}</p>}
         {rest > 0 && (
-          <button type="button" className="sh-board__more" onClick={() => api.more(column)}>
+          <button type="button" className="sh-board__more" onClick={showMore}>
             Показать ещё {Math.min(pageSize, rest)} · осталось {rest}
           </button>
         )}
