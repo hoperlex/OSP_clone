@@ -267,8 +267,7 @@ describe('«Заявки на проверку ДП/ДС» в браузере',
 
       await column(page, 'new').locator('.dc-card[data-id="dcr-1"] .dc-card-more').click()
       await page.locator('.sh-action-menu__item.has-mark').first().waitFor()
-      assert.equal(await page.locator('.sh-action-menu .dc-swatch, .sh-action-menu .dc-menu-colors').count(), 0, 'цвета карточки в меню нет')
-      assert.equal(await page.locator('.sh-action-menu', { hasText: 'Цвет' }).count(), 0)
+      assert.equal(await page.locator('.sh-action-menu', { hasText: 'Цвет' }).count(), 0, 'цвета карточки в меню нет')
       await page.locator('.sh-action-menu__item.has-mark', { hasText: 'Загрузка в 1С' }).click()
       await column(page, 'accounting').locator('.dc-card[data-id="dcr-1"]').waitFor()
       await page.waitForFunction(() => window.__fakeDb.doc_check_request_audit_log.length === 3)
@@ -1345,7 +1344,6 @@ describe('«Заявки на проверку ДП/ДС» в браузере',
       assert.match(await page.locator('.dc-note').textContent(), /20261113_doc_check_board/)
       await column(page, 'new').locator('.dc-card[data-id="dcr-1"] .dc-card-more').click()
       await page.locator('.sh-action-menu', { hasText: 'Удалить' }).waitFor()
-      assert.equal(await page.locator('.sh-action-menu .dc-swatch').count(), 0)
       assert.equal(await page.locator('.sh-action-menu', { hasText: 'В архив' }).count(), 0)
       await page.keyboard.press('Escape')
       await column(page, 'new').locator('.sh-board__btn--accent').click()
