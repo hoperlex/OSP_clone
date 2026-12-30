@@ -13,8 +13,8 @@ import './dcBoard.css'
 // новый не начинается. Свёрнутые колонки (collapsed по ключу «набор:колонка») держит страница: переход по ссылке раскрывает их на
 // одно открытие. covered — открыто окно страницы без aria-modal: фокус доска не берёт.
 
-// Колонок четыре-пять, а не девять: на широком экране делят всю ширину.
-const COLUMN_WIDTH = Object.freeze({ min: '16rem', max: '30rem' })
+// Наименьшая ширина колонки меньше, чем у ДП/ДС (19rem): пять колонок «Статуса ОКС» встают в доску шириной 1366px без прокрутки.
+const MIN_COLUMN_WIDTH = '16rem'
 const EMPTY = []
 const getId = req => req.id
 
@@ -105,7 +105,7 @@ function DcBoard({
       ref={ref} className="dcb-board" label={`Доска заявок: ${set.label.toLowerCase()}`} columns={columns} getId={getId}
       renderCard={renderCard} renderMenu={renderMenu} boardKey={set.key} pageSize={PAGE_SIZE} canMove={canMove} canPlace={canPlace}
       waiting={waiting} covered={covered} placeByDate={placeByDate} seenOf={seenOf} onDrop={drop} onSortChange={changeSort}
-      onCollapsedChange={changeCollapsed} scrollKey={`${KEYS.scroll}:${set.key}`} columnWidth={COLUMN_WIDTH} fill
+      onCollapsedChange={changeCollapsed} scrollKey={`${KEYS.scroll}:${set.key}`} minColumnWidth={MIN_COLUMN_WIDTH} fill
     />
   )
 }

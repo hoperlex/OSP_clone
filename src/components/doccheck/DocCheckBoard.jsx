@@ -188,7 +188,7 @@ function DocCheckBoard({
       onSortChange={changeSort}
       onCollapsedChange={changeCollapsed}
       scrollKey={SCROLL_KEY}
-      columnWidth="19rem"
+      minColumnWidth="19rem"
       fill
     />
   )

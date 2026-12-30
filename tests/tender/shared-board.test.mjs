@@ -1007,11 +1007,21 @@ describe('Доска src/shared/ui/board на стенде /__shared-ui', { skip
 
   const widths = (page) => page.locator('.sh-board__column').evaluateAll((list) => list.map((el) => Math.round(el.getBoundingClientRect().width)))
 
-  it('ширина колонок: постоянная 19rem на 1366 и 1920, от содержимого не зависит', async () => {
-    for (const width of [1366, 1920]) {
+  // Правило одно: у колонки задана только наименьшая ширина, свободный ряд открытые колонки делят поровну (от 769px).
+  // Внутренняя ширина доски и ширина открытой колонки, когда ряд делят: полоса — 36px, зазоры — по 8px.
+  const inner = (page) => board(page).evaluate((el) => el.clientWidth - parseFloat(getComputedStyle(el).paddingLeft) - parseFloat(getComputedStyle(el).paddingRight))
+  const share = async (page, open, strips) => (await inner(page) - strips * 36 - (open + strips - 1) * 8) / open
+  // Правый край последней колонки упирается в край доски: пустой полосы нет.
+  const tail = (page) => board(page).evaluate((el) => el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight)
+    - el.querySelector(':scope > .sh-board__column:last-of-type').getBoundingClientRect().right)
+
+  it('ширина колонок: не помещаются — ровно по наименьшей, доска едет вбок, содержимое ширину не меняет', async () => {
+    for (const [width, narrow, min] of [[1366, false, 304], [900, false, 304], [1024, true, 256]]) {
       await open(async (page) => {
-        const expected = [304, 304, 36, 304, 304, 304]
+        await flag(page, 'narrow', narrow)
+        const expected = [min, min, 36, min, min, min]
         assert.deepEqual(await widths(page), expected, `${width}`)
+        assert.ok(await board(page).evaluate((el) => el.scrollWidth > el.clientWidth), `${width}: доска прокручивается вбок`)
         await more(page, 'queue').click()
         await page.evaluate(() => window.__boardDemo.change(1, { title: 'слитно'.repeat(40) }))
         await frames(page)
@@ -1023,30 +1033,44 @@ describe('Доска src/shared/ui/board на стенде /__shared-ui', { skip
     }
   })
 
-  it('ширина колонок: общий ряд делят между 16rem и 30rem', async () => {
-    for (const [width, each] of [[1366, 256], [1920, null], [2560, 480]]) {
+  it('ширина колонок: помещаются — поровну на всю ширину, без пустой полосы и без верхней границы', async () => {
+    // [ширина окна, две колонки вместо шести, открытых, свёрнутых]; на 2560 у двух колонок — больше 1200px на каждую.
+    for (const [width, pair, open5, strips] of [[1920, false, 5, 1], [2560, false, 5, 1], [1366, true, 2, 0], [2560, true, 2, 0]]) {
       await open(async (page) => {
-        await flag(page, 'shared', true)
-        const list = await widths(page)
-        assert.equal(list[2], 36)
-        const open5 = list.filter((_, i) => i !== 2)
-        const inner = await board(page).evaluate((el) => el.clientWidth - parseFloat(getComputedStyle(el).paddingLeft) - parseFloat(getComputedStyle(el).paddingRight))
-        const want = each ?? Math.round((inner - 36 - 5 * 8) / 5)
-        if (each === null) assert.ok(want > 256 && want < 480, `между границами: ${want}`)
-        for (const value of open5) assert.ok(Math.abs(value - want) <= 1, `${width}: ${list}, ждали ${want}`)
+        await flag(page, 'pair', pair)
+        const check = async (opened, folded, note) => {
+          const want = await share(page, opened, folded)
+          assert.ok(want > 304, `${width}${note}: есть что делить, ${want}`)
+          const list = await widths(page)
+          const openList = list.filter((value) => value !== 36)
+          assert.equal(openList.length, opened, `${width}${note}: ${list}`)
+          assert.equal(list.length - openList.length, folded)
+          for (const value of openList) assert.ok(Math.abs(value - want) <= 1, `${width}${note}: ${list}, ждали ${want}`)
+          assert.ok(Math.abs(await tail(page)) <= 1, `${width}${note}: пустая полоса справа ${await tail(page)}px`)
+          assert.equal(await board(page).evaluate((el) => el.scrollWidth - el.clientWidth), 0, `${width}${note}: без прокрутки`)
+        }
+        await check(open5, strips, '')
+        await more(page, 'queue').click()
+        await page.evaluate(() => window.__boardDemo.change(1, { title: 'слитно'.repeat(40) }))
+        await frames(page)
+        await check(open5, strips, ' после «Показать ещё» и длинного слова')
+        // Колонок стало меньше — ряд делят заново.
+        if (!pair) {
+          await flag(page, 'pair', true)
+          await check(2, 0, ' после смены набора колонок')
+        }
       }, { viewport: { width, height: 900 } })
     }
   })
 
-  it('ширина колонок: общий ряд делят от 769px, уже — по 16rem, а на телефоне 82 % экрана', async () => {
+  it('ширина колонок: ряд делят от 769px, уже — по наименьшей, а на телефоне 82 % экрана', async () => {
     // Две колонки: делить им есть что уже на 641px.
     for (const [width, fixed] of [[640, 640 * 0.82], [641, 256], [768, 256], [769, null]]) {
       await open(async (page) => {
-        await flag(page, 'shared', true)
+        await flag(page, 'narrow', true)
         await flag(page, 'pair', true)
-        const inner = await board(page).evaluate((el) => el.clientWidth - parseFloat(getComputedStyle(el).paddingLeft) - parseFloat(getComputedStyle(el).paddingRight))
-        const want = fixed ?? (inner - 8) / 2
-        if (fixed === null) assert.ok(want > 300 && want < 480, `есть что делить: ${want}`)
+        const want = fixed ?? await share(page, 2, 0)
+        if (fixed === null) assert.ok(want > 300, `есть что делить: ${want}`)
         const list = await widths(page)
         assert.equal(list.length, 2)
         for (const value of list) assert.ok(Math.abs(value - want) <= 1, `${width}: ${list}, ждали ${want}`)

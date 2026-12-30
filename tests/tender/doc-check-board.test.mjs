@@ -1478,6 +1478,36 @@ describe('«Заявки на проверку ДП/ДС» в браузере',
     }
   })
 
+  // Правило ширины общее с доской «Заявок на ДС» (shared/ui/board): наименьшая — 19rem, свободный ряд делят поровну.
+  it('ширина колонок: не помещаются — по 19rem на 1366 и 1920; помещаются — поровну на всю ширину', async () => {
+    for (const [width, fits] of [[1366, false], [1920, false], [3400, true]]) {
+      const { page, errors, close } = await openPage('&shell=1', { viewport: { width, height: 900 } })
+      try {
+        const geo = await page.locator('.sh-board').evaluate((el) => {
+          const cols = [...el.querySelectorAll(':scope > .sh-board__column')]
+          return {
+            open: cols.filter((c) => !c.classList.contains('is-collapsed')).map((c) => c.getBoundingClientRect().width),
+            tail: el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight) - cols.at(-1).getBoundingClientRect().right,
+            scroll: el.scrollWidth - el.clientWidth,
+          }
+        })
+        assert.ok(geo.open.length >= 7, `${width}: ${geo.open}`)
+        if (fits) {
+          assert.ok(geo.open[0] > 310, `${width}: есть что делить, ${geo.open}`)
+          assert.ok(Math.max(...geo.open) - Math.min(...geo.open) <= 1, `${width}: поровну ${geo.open}`)
+          assert.ok(Math.abs(geo.tail) <= 1, `${width}: пустая полоса справа ${geo.tail}px`)
+          assert.equal(geo.scroll, 0)
+        } else {
+          for (const value of geo.open) assert.ok(Math.abs(value - 304) <= 0.5, `${width}: ${geo.open}`)
+          assert.ok(geo.scroll > 0, `${width}: доска прокручивается вбок`)
+        }
+        assert.deepEqual(errors, [])
+      } finally {
+        await close()
+      }
+    }
+  })
+
   it('без права правки: только просмотр', async () => {
     const { page, errors, close } = await openPage('&canEdit=0')
     try {

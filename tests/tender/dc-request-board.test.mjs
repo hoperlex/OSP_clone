@@ -1022,6 +1022,53 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
     })
   })
 
+  // Правило ширины общее с доской ДП/ДС (shared/ui/board): задана только наименьшая (здесь 16rem), свободный ряд открытые
+  // колонки делят поровну.
+  const boardRow = page => page.locator('.dcb-board').evaluate((el) => {
+    const cols = [...el.querySelectorAll(':scope > .sh-board__column')]
+    return {
+      open: cols.filter(c => !c.classList.contains('is-collapsed')).map(c => c.getBoundingClientRect().width),
+      strips: cols.filter(c => c.classList.contains('is-collapsed')).length,
+      tail: el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight) - cols.at(-1).getBoundingClientRect().right,
+      scroll: el.scrollWidth - el.clientWidth,
+    }
+  })
+  const filled = (geo, strips, note) => {
+    assert.equal(geo.strips, strips, `${note}: полос`)
+    assert.ok(Math.max(...geo.open) - Math.min(...geo.open) <= 1, `${note}: колонки поровну ${geo.open}`)
+    assert.ok(Math.abs(geo.tail) <= 1, `${note}: пустая полоса справа ${geo.tail}px`)
+    assert.equal(geo.scroll, 0, `${note}: без прокрутки`)
+  }
+  const fold = (page, value) => column(page, value).getByRole('button', { name: /^Свернуть колонку/ }).click()
+
+  it('ширина колонок: на 1920 «Этап» и «Статус СТО» со свёрнутыми колонками — без пустой полосы', async () => {
+    await run(FULL, { width: 1920 }, async ({ page }) => {
+      await fold(page, 'completed')
+      const stage = await boardRow(page)
+      filled(stage, 1, 'Этап')
+      assert.ok(stage.open[0] > 480, `верхней границы нет: ${stage.open}`)
+      await setButton(page, 'Статус СТО').click()
+      await settle(page)
+      await fold(page, 'completed')
+      await fold(page, 'not_required')
+      const sto = await boardRow(page)
+      filled(sto, 2, 'Статус СТО')
+      assert.equal(sto.open.length, 2)
+      assert.ok(sto.open[0] > 800, `две колонки делят весь ряд: ${sto.open}`)
+    })
+  })
+
+  it('ширина колонок: на 1366 пять колонок «Статуса ОКС» помещаются без прокрутки', async () => {
+    await run(FULL, { width: 1366 }, async ({ page }) => {
+      await setButton(page, 'Статус ОКС').click()
+      await settle(page)
+      const oks = await boardRow(page)
+      filled(oks, 0, 'Статус ОКС')
+      assert.equal(oks.open.length, 5)
+      assert.ok(oks.open[0] >= 256, `не уже 16rem: ${oks.open}`)
+    })
+  })
+
   it('на телефоне (390 px): без горизонтальной прокрутки, перенос из меню', async () => {
     await run(`${FULL}&dcMany=2`, { width: 390, height: 844 }, async ({ page }) => {
       const wide = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)

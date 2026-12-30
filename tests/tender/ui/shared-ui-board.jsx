@@ -115,7 +115,7 @@ const FLAGS = [
   ['canPlace', 'расставлять можно', true],
   ['waiting', 'перенос пишется', false],
   ['fill', 'на всю высоту', false],
-  ['shared', 'колонки делят ряд', false],
+  ['narrow', 'наименьшая ширина 16rem', false],
   ['pair', 'только две колонки', false],
   ['caption', 'подписи карточек другие', false],
   ['noTitle', 'название не помечено', false],
@@ -255,7 +255,7 @@ export default function BoardDemo() {
             onSortChange={(key) => setSorts((prev) => ({ ...prev, [key]: NEXT_SORT[prev[key] || 'manual'] }))}
             onCollapsedChange={(key, on) => setCollapsed((prev) => ({ ...prev, [key]: on }))}
             scrollKey={`stand:board:${boardKey}`}
-            columnWidth={flags.shared ? { min: '16rem', max: '30rem' } : '19rem'}
+            minColumnWidth={flags.narrow ? '16rem' : undefined}
             fill={flags.fill}
           />
         </div>

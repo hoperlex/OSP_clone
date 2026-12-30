@@ -23,7 +23,7 @@ const inModalOver = (box, el) => {
 
 function Board({
   columns, getId, renderCard, renderMenu, boardKey = '', pageSize, canMove = false, canPlace = true, waiting = false,
-  covered = false, placeByDate, seenOf, onDrop, onSortChange, onCollapsedChange, scrollKey, columnWidth = '19rem', fill = false,
+  covered = false, placeByDate, seenOf, onDrop, onSortChange, onCollapsedChange, scrollKey, minColumnWidth = '19rem', fill = false,
   label, emptyText = 'Пусто', className,
 }, ref) {
   const [drag, setDrag] = useState(null) // { id, origin: { column, beforeId }, target: { column, beforeId, collapsed? } | null }
@@ -268,15 +268,14 @@ function Board({
     })
   }
 
-  const shared = typeof columnWidth === 'object'
   const classes = [
-    'sh-board', shared ? 'sh-board--shared' : 'sh-board--fixed', fill && 'sh-board--fill', drag && 'is-dragging', waiting && 'is-waiting', className,
+    'sh-board', fill && 'sh-board--fill', drag && 'is-dragging', waiting && 'is-waiting', className,
   ].filter(Boolean).join(' ')
 
   return (
     <div
       ref={boardRef} className={classes} role="group" aria-label={label} aria-busy={waiting || undefined}
-      style={shared ? { '--sh-board-min-w': columnWidth.min, '--sh-board-max-w': columnWidth.max } : { '--sh-board-col-w': columnWidth }}
+      style={{ '--sh-board-min-w': minColumnWidth }}
       onPointerDown={handlePointerDown} onDragStart={(e) => e.preventDefault()}
     >
       {list.map((col) => {
