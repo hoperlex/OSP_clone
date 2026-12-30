@@ -803,7 +803,7 @@ export default function DocCheckRequestsPage() {
         search={search} onSearch={setSearch}
         searchHint="Поиск: контрагент, номер, объект…"
         searchLabel="Поиск заявок: контрагент, номер, объект, метка, примечание, исполнитель"
-        modes={modeButtons}
+        foldableActions={modeButtons}
         actions={canEdit('admin') && (
           <button
             type="button"

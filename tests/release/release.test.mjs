@@ -168,7 +168,7 @@ describe('Страховочный релиз: обновление, ошибк�
     assert.deepEqual(broken, [], `Сломан порядок стилей досок заявок в боевой сборке:\n${broken.join('\n')}\n`
       + 'Правила DocCheckRequestsPage.css той же силы должны идти последними. Смотрите vite.config.js, '
       + 'build.rollupOptions.output.manualChunks (записи doc-check-page-styles и request-parts-styles), и порядок импортов CSS '
-      + 'на этих страницах и в общих частях (RequestCard подключается раньше Avatars).')
+      + 'на этих страницах и в общих частях.')
   })
 
   it('нет /config.json (вместо него index.html) — приложение стартует', async () => {

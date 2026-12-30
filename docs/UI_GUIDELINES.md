@@ -716,8 +716,9 @@ rose). На телефоне переключатель — своей стро�
   `shared/ui/board`. Переписка — `components/discussion/discussion.css`, форма ДП/ДС —
   `components/doccheck/DocCheckFormModal.css`. Своё — `ui/dcBoard.css`, классы `dcb-*`. В `vite.config.js` стили страницы досок вынесены
   отдельным CSS-куском `doc-check-page-styles`: он подключается после `workUi.css` и основы окна, иначе те перебивают правила страницы
-  той же силы. Стили общих частей — куском `request-parts-styles`: после `workUi.css` и основы окна, раньше стилей страницы
-  (порядок проверяет `tests/release`).
+  той же силы. Стили общих частей — куском `request-parts-styles` вместе с основой окна (`requestWindow.css`: «.dc-chip--*»
+  карточки той же силы, что «.dc-chip», и должны идти после при любом порядке импортов): после `workUi.css`, раньше стилей
+  страницы (порядок проверяет `tests/release`).
 - **Два корня страницы.** Доска — `.doc-check-page ui-work` (`is-board`; в «Удалённых» без него). Следом —
   `.dc-requests-page … is-under-board`: в нём окна страницы и таблица «Удалённых», при доске он `display: contents`. Окно заявки
   лежит во втором корне в своей обёртке `.doc-check-page.dcb-window-host`, поэтому на него действуют стили обоих.

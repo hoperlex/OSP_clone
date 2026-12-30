@@ -18,9 +18,9 @@ export default function DcBoardHeader({
       search={search} onSearch={onSearch}
       searchHint="Поиск: контрагент, № ДС, объект, работы…"
       searchLabel="Поиск по номеру заявки, объекту, контрагенту, номеру ДС и описанию работ"
-      modes={actions} modesClassName="dcb-modes" onAdd={onAdd} addLabel={isPhone ? '+ Заявка' : '+ Добавить заявку'}
+      foldableActions={actions} foldableClassName="dcb-modes" onAdd={onAdd} addLabel={isPhone ? '+ Заявка' : '+ Добавить заявку'}
       filtersOpen={open} onToggleFilters={() => setOpen(o => !o)} filtersCount={filtersOn} filters={filters}
-      onReset={filtersOn > 0 ? onReset : null} toolbarClassName="dcb-toolbar"
+      onReset={filtersOn > 0 ? onReset : null}
       lead={!deleted && (
         <div className="dcb-by">
           <span id="dcb-by-label">Колонки:</span>

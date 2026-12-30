@@ -131,7 +131,7 @@ describe('Общие части заявок: разметка', () => {
 
   it('шапка ДС: «Колонки» и пометка о переносах — во второй строке, в «Удалённых» их нет; «Сбросить» — только при фильтре', () => {
     const html = header()
-    assert.match(html, /<div class="dc-toolbar dcb-toolbar">/)
+    assert.match(html, /<div class="dc-toolbar">/)
     assert.match(html, /class="dcb-by"><span id="dcb-by-label">Колонки:<\/span>/)
     assert.match(html, /<span class="dcb-note">Переносить нельзя<\/span>/)
     assert.match(html, />\+ Добавить заявку<\/button>/)
@@ -168,14 +168,14 @@ describe('Общие части заявок: шапка на странице',
     dp: { route: '/doc-check-requests', query: '&docCheck=1' },
     dc: { route: '/dc-requests', query: '&dcStats=1&dcBoard=1&dcSto=1' },
   }
-  async function run(screen, viewport, body) {
+  async function run(screen, viewport, body, extra = '') {
     const { route, query } = SCREENS[screen]
     const context = await browser.newContext({ viewport })
     try {
       const page = await context.newPage()
       const errors = []
       page.on('pageerror', (e) => errors.push(e.message))
-      await page.goto(`${stand.url}?route=${encodeURIComponent(route)}${query}&latency=20&shell=1`)
+      await page.goto(`${stand.url}?route=${encodeURIComponent(route)}${query}${extra}&latency=20&shell=1`)
       await page.locator('.dc-card').first().waitFor({ timeout: 120000 })
       await body(page)
       assert.deepEqual(errors, [])
@@ -206,10 +206,44 @@ describe('Общие части заявок: шапка на странице',
         assert.equal(await page.locator('.dc-new-btn').textContent(), add)
         assert.equal(await page.locator('.dc-toolbar').count(), 0)
         assert.equal(await page.locator('.dc-header-actions .dc-mode-toggle:not(.dc-filters-btn)', { hasText: 'Удалённые' }).count(), 0)
-        await page.locator('.dc-filters-btn').click()
+        const filters = page.locator('.dc-filters-btn')
+        await filters.click()
         await page.locator('.dc-toolbar > .dc-toolbar-modes .dc-mode-toggle', { hasText: 'Удалённые' }).waitFor()
+        assert.equal(await filters.getAttribute('aria-expanded'), 'true', screen)
+        await filters.click()
+        assert.equal(await filters.getAttribute('aria-expanded'), 'false', screen)
+        assert.equal(await page.locator('.dc-toolbar').count(), 0, screen)
       })
     }
+  })
+
+  it('поле поиска названо для диктора: в ДП/ДС и в ДС — каждое своими словами', async () => {
+    for (const [screen, name] of [
+      ['dp', 'Поиск заявок: контрагент, номер, объект, метка, примечание, исполнитель'],
+      ['dc', 'Поиск по номеру заявки, объекту, контрагенту, номеру ДС и описанию работ'],
+    ]) {
+      await run(screen, desktop, async (page) => {
+        assert.equal(await page.getByRole('searchbox', { name, exact: true }).count(), 1, screen)
+      })
+    }
+  })
+
+  // Фиолетовый цвет «Заключения ДП» не должен спорить с серым цветом завершённой заявки (DocCheckRequestsPage.css). Только
+  // светлая тема: в тёмной название остаётся фиолетовым (так и на main) — правило темы сильнее серого.
+  it('завершённое «Заключение ДП»: название и документ — тем же серым, что у обычной завершённой (светлая тема)', async () => {
+    await run('dp', desktop, async (page) => {
+      const card = page.locator('.dc-card[data-id="dcr-dpc-1"]')
+      const colors = (id) => page.locator(`.dc-card[data-id="${id}"]`).evaluate((el) => [...el.querySelectorAll('.dc-card-name, .dc-card-doc')]
+        .map((node) => getComputedStyle(node).color))
+      const before = await colors('dcr-dpc-1')
+      await card.locator('.dc-card-check').click()
+      await page.locator('.dc-card.is-done.is-dp-conclusion[data-id="dcr-dpc-1"]').waitFor()
+      await page.mouse.move(0, 0)
+      const grey = await colors('dcr-4')
+      assert.equal(grey.length, 2)
+      assert.notDeepEqual(before, grey)
+      assert.deepEqual(await colors('dcr-dpc-1'), grey)
+    }, '&dcDpc=1')
   })
 
   // Доску «за шапку» тащат только в ДП/ДС (свойство onPointerDown общей шапки).

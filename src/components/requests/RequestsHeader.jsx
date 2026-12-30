@@ -12,16 +12,17 @@ export function ViewSwitch({ view, onChange }) {
 
 // Шапка списка заявок — две низкие строки: название, вид, поиск и действия; под ними фильтры. Обе строки — без общей обёртки:
 // они прямые дети корня страницы. children — то, что стоит между ними.
-// modes — кнопки списков и раздела: на компьютере в шапке, на телефоне — в строке фильтров. actions — кнопки, которые видны в
-// шапке всегда. На телефоне вместо строки фильтров — «Фильтры» (filtersCount — сколько выбрано); открыта ли она, решает
-// страница. lead и note — то, что стоит в строке до фильтров и после «Сбросить»; «Сбросить» есть, пока передан onReset.
-// onPointerDown — нажатие на обе строки (ДП/ДС двигает им доску).
+// foldableActions — кнопки, которые на телефоне уходят под «Фильтры» (первыми в строке фильтров), на компьютере стоят в шапке;
+// foldableClassName — класс страницы для их ряда на телефоне. actions — кнопки, которые видны в шапке всегда. На телефоне
+// вместо строки фильтров — «Фильтры» (filtersCount — сколько выбрано); открыта ли она, решает страница. lead и note — то, что
+// стоит в строке до фильтров и после «Сбросить»; «Сбросить» есть, пока передан onReset. onPointerDown — нажатие на обе строки
+// (ДП/ДС двигает им доску).
 export default function RequestsHeader({
   isPhone, tone, icon: Icon, title, view, onView,
   search, onSearch, searchHint, searchLabel,
-  modes, actions, addLabel, onAdd,
+  foldableActions, actions, addLabel, onAdd,
   filtersOpen, onToggleFilters, filtersCount, filters, lead, note, onReset,
-  onPointerDown, toolbarClassName, modesClassName, children,
+  onPointerDown, foldableClassName, children,
 }) {
   return (
     <>
@@ -44,7 +45,7 @@ export default function RequestsHeader({
           />
         </div>
         <div className="dc-header-actions">
-          {!isPhone && modes}
+          {!isPhone && foldableActions}
           {isPhone && (
             <button
               type="button"
@@ -61,8 +62,8 @@ export default function RequestsHeader({
       {children}
 
       {(!isPhone || filtersOpen) && (
-        <div className={toolbarClassName ? `dc-toolbar ${toolbarClassName}` : 'dc-toolbar'} onPointerDown={onPointerDown}>
-          {isPhone && <div className={modesClassName ? `dc-toolbar-modes ${modesClassName}` : 'dc-toolbar-modes'}>{modes}</div>}
+        <div className="dc-toolbar" onPointerDown={onPointerDown}>
+          {isPhone && <div className={foldableClassName ? `dc-toolbar-modes ${foldableClassName}` : 'dc-toolbar-modes'}>{foldableActions}</div>}
           {lead}
           {filters}
           {onReset && <button type="button" className="dc-reset" onClick={onReset}>Сбросить</button>}

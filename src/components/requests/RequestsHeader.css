@@ -90,8 +90,8 @@
 }
 
 /* ── Шапка над доской ───────────────────────────────────────────────────── */
-/* Сама доска — общая (shared/ui/board). Шапка страницы тоже двигает её (11.11.2026): свободное место — «рука», у кнопок и
-   полей — свой курсор. */
+/* Сама доска — общая (shared/ui/board). У «Заявок ДП/ДС» шапка страницы тоже двигает её (11.11.2026): свободное место —
+   «рука», у кнопок и полей — свой курсор. У «Заявок на ДС» за шапку доска не тянется. */
 @media (pointer: fine) {
   .doc-check-page.is-board > .dc-head, .doc-check-page.is-board > .dc-toolbar { cursor: grab; user-select: none; }
   .doc-check-page.is-board > :is(.dc-head, .dc-toolbar) :where(button, a, label, .fdrop) { cursor: pointer; }

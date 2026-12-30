@@ -65,9 +65,10 @@ export default defineConfig({
           // перепиской, раньше workUi.css и основы окна.
           'doc-check-page-styles': ['./src/pages/DocCheckRequestsPage.css'],
           // Шапка, каркас карточки и кружки заявок — тоже своим куском: без этого Vite складывал их в общий кусок с перепиской,
-          // раньше workUi.css и основы окна. Место куска среди стилей зависит и от порядка импортов: в карточках RequestCard
-          // (он подключает основу окна) импортируется раньше Avatars. Порядок в сборке проверяет tests/release.
+          // раньше workUi.css и основы окна. Основа окна — в этом же куске: правила «.dc-chip--*» каркаса той же силы, что
+          // «.dc-chip» в ней, и должны идти после при любом порядке импортов в карточках. Порядок в сборке проверяет tests/release.
           'request-parts-styles': [
+            './src/components/requests/requestWindow.css',
             './src/components/requests/RequestCard.css',
             './src/components/requests/Avatars.css',
             './src/components/requests/RequestsHeader.css',
