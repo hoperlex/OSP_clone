@@ -684,6 +684,29 @@ describe('«Заявки на проверку ДП/ДС» в браузере',
     }
   })
 
+  it('копия переносимой карточки: тень доски, а у просроченной — только её красная рамка', async () => {
+    const { page, errors, close } = await openPage()
+    try {
+      const shadows = async (status, id) => {
+        await grab(page, status, id)
+        const result = await page.locator('.sh-board__ghost').evaluate((el) => [getComputedStyle(el).boxShadow, getComputedStyle(el.firstElementChild).boxShadow])
+        await page.keyboard.press('Escape')
+        await page.mouse.up()
+        return result
+      }
+      // dcr-2 просрочена, dcr-3 — нет (под указателем у оригинала — тень наведения, у копии её нет).
+      const [wrap, card] = await shadows('in_progress', 'dcr-2')
+      assert.equal(wrap, 'none')
+      assert.match(card, /0px 0px 0px 1px$/)
+      const [plain, own] = await shadows('in_progress', 'dcr-3')
+      assert.match(plain, /0px 14px 32px/)
+      assert.equal(own, 'none')
+      assert.deepEqual(errors, [])
+    } finally {
+      await close()
+    }
+  })
+
   const writes = (page) => page.evaluate(() => window.__supabaseStats.requests.filter((r) => r.table === 'doc_check_requests' && r.op === 'update').length)
   // Нажать на карточку (за верх: там заголовок) и повести; остальное — по шагам в самом тесте.
   const press = async (page, status, id) => {

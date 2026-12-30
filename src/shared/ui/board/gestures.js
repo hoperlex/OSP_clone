@@ -189,6 +189,10 @@ export function dragCard(e, { box, card, draggedId, onStart, onTarget, onDrop, o
     moveGhost()
     veil = addVeil(box)
     box.appendChild(ghost)
+    // Тень копии — знак «карточку несут». У карточки со своей тенью (например рамкой) остаётся только она. Мерить копию:
+    // у оригинала под указателем — ещё и тень наведения.
+    const own = ghost.firstElementChild
+    if (own && getComputedStyle(own).boxShadow !== 'none') ghost.style.boxShadow = 'none'
     window.addEventListener('keydown', onKey, true)
     onStart()
     frame = requestAnimationFrame(tick)
