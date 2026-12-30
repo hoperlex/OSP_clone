@@ -848,10 +848,94 @@ describe('Доска src/shared/ui/board на стенде /__shared-ui', { skip
       // :focus-visible — только после клавиатуры.
       await page.keyboard.press('Tab')
       const el = page.locator(selector)
-      await el.focus()
+      // Доска берёт фокус только из кода: например, у focusCard карточки, которой на экране нет.
+      if (selector === '.sh-board') await page.evaluate(() => window.__boardDemo.board().focusCard(40))
+      else await el.focus()
       assert.deepEqual(await el.evaluate((x) => [x.matches(':focus-visible'), getComputedStyle(x).outlineOffset]), [true, offset], selector)
     }
   }))
+
+  // Низкое окно: колонка из двадцати карточек листается сама. Жест берётся за поле карточки, а не за название: кнопка
+  // названия забрала бы фокус себе.
+  const LOW = { width: 1920, height: 800 }
+  const toTop = (page, key) => body(page, key).evaluate((el) => { el.scrollTop = 0 })
+  async function pageDown(page, key, when) {
+    await page.keyboard.press('PageDown')
+    await page.waitForFunction((column) => document.querySelector(`.sh-board__column[data-column="${column}"] .sh-board__body`).scrollTop > 0, key, { timeout: 5000 })
+      .catch(() => assert.fail(`${when}: PageDown колонку не листает`))
+  }
+  const boardState = (page) => board(page).evaluate((el) => ({
+    focused: el === document.activeElement, tabindex: el.getAttribute('tabindex'), outline: getComputedStyle(el).outlineStyle,
+  }))
+  const UNTOUCHED = { focused: false, tabindex: null, outline: 'none' }
+  async function grab(page, id) {
+    const box = await card(page, id).boundingBox()
+    await page.mouse.move(box.x + 3, box.y + box.height - 3)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 13, box.y + box.height + 3, { steps: 3 })
+    await page.locator('.sh-board__ghost').waitFor()
+  }
+  const clickGap = async (page, key) => {
+    const box = await body(page, key).boundingBox()
+    await page.mouse.click(box.x + 2, box.y + 60)
+  }
+
+  it('щелчок по свободному месту колонки доску не фокусирует: PageDown листает колонку под мышью', () => open(async (page) => {
+    await clickGap(page, 'queue')
+    await pageDown(page, 'queue', 'щелчок')
+    assert.deepEqual(await boardState(page), UNTOUCHED)
+  }, { viewport: LOW }))
+
+  it('перенос внутри колонки доску не фокусирует: после броска PageDown листает колонку', () => open(async (page) => {
+    await grab(page, 2)
+    await over(page, card(page, 4), 0.8)
+    await release(page)
+    assert.deepEqual((await ids(page, 'queue')).slice(0, 4), [1, 3, 4, 2])
+    await toTop(page, 'queue')
+    await pageDown(page, 'queue', 'после броска')
+    assert.deepEqual(await boardState(page), UNTOUCHED)
+  }, { viewport: LOW }))
+
+  it('Escape посреди переноса: рамки вокруг доски нет и после следующей клавиши', () => open(async (page) => {
+    await grab(page, 2)
+    await page.keyboard.press('Escape')
+    await release(page)
+    assert.deepEqual(await boardState(page), UNTOUCHED, 'после Escape')
+    await toTop(page, 'queue')
+    await pageDown(page, 'queue', 'после Escape')
+    assert.deepEqual(await boardState(page), UNTOUCHED, 'после клавиши')
+    assert.deepEqual(await drops(page), [])
+  }, { viewport: LOW }))
+
+  it('фокус на доске из кода: держится при перерисовке и ведёт за карточкой, уход и нажатие на доску его снимают', () => open(async (page) => {
+    const onBoard = async (label) => {
+      const { focused: on, tabindex } = await boardState(page)
+      assert.deepEqual([on, tabindex], [true, '-1'], label)
+    }
+    // Карточка переехала в свёрнутую: фокус на доске. Вернулась — снова на названии.
+    await sent(page, 1)
+    await change(page, 'move', 1, 'folded')
+    await onBoard('карточка скрылась')
+    await change(page, 'change', 3, { title: 'Другое название' })
+    await onBoard('после перерисовки')
+    await change(page, 'move', 1, 'queue')
+    assert.equal(await focused(page), 'название 1')
+    assert.equal((await boardState(page)).tabindex, null, 'ушли на карточку')
+    await change(page, 'remove', 1)
+    await onBoard('карточку удалили')
+    // Нажатие на доску отдаёт фокус, и колонка под мышью снова листается.
+    await clickGap(page, 'queue')
+    assert.deepEqual(await boardState(page), UNTOUCHED, 'после нажатия')
+    await pageDown(page, 'queue', 'после нажатия')
+    await page.evaluate(() => window.__boardDemo.board().focusCard(40))
+    await onBoard('focusCard')
+    await page.keyboard.press('Tab')
+    assert.deepEqual(await boardState(page), UNTOUCHED, 'ушли клавишей')
+    // Доску сняли со страницы, пока фокус на ней.
+    await page.evaluate(() => window.__boardDemo.board().focusCard(40))
+    await change(page, 'flag', 'mounted', false)
+    assert.equal(await board(page).count(), 0)
+  }, { viewport: LOW }))
 
   it('обращения страницы: focusCard и isDragging', () => open(async (page) => {
     const focusCard = (id) => page.evaluate((value) => window.__boardDemo.board().focusCard(value), id)

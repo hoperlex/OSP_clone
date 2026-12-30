@@ -622,6 +622,68 @@ describe('«Заявки на проверку ДП/ДС» в браузере',
     }
   })
 
+  // Жест за поле карточки, а не за название: кнопка названия забрала бы фокус себе.
+  const grab = async (page, status, id) => {
+    const b = await column(page, status).locator(`.dc-card[data-id="${id}"]`).boundingBox()
+    await page.mouse.move(b.x + 3, b.y + b.height - 3)
+    await page.mouse.down()
+    await page.mouse.move(b.x + 13, b.y + b.height + 3, { steps: 3 })
+    await page.locator('.sh-board__ghost').waitFor()
+  }
+
+  it('щелчок и перенос мышью доску не фокусируют: PageDown листает колонку, после Escape рамки нет', async () => {
+    const { page, errors, close } = await openPage('&docCheckMany=200')
+    try {
+      const body = column(page, 'done').locator('.sh-board__body')
+      const boardState = () => page.locator('.sh-board').evaluate((el) => ({
+        focused: el === document.activeElement, outline: getComputedStyle(el).outlineStyle,
+      }))
+      const pageDown = async (when) => {
+        await body.evaluate((el) => { el.scrollTop = 0 })
+        await page.keyboard.press('PageDown')
+        await page.waitForFunction(() => document.querySelector('.sh-board__column[data-column="done"] .sh-board__body').scrollTop > 0, null, { timeout: 5000 })
+          .catch(() => assert.fail(`${when}: PageDown колонку не листает`))
+        // Прокрутка клавишей плавная: дождаться конца, иначе она уведёт колонку из-под следующего жеста.
+        await body.evaluate((el) => new Promise((done) => {
+          let last = -1
+          let still = 0
+          const tick = () => {
+            still = el.scrollTop === last ? still + 1 : 0
+            last = el.scrollTop
+            if (still > 10) done()
+            else requestAnimationFrame(tick)
+          }
+          tick()
+        }))
+        assert.deepEqual(await boardState(), { focused: false, outline: 'none' }, when)
+      }
+      // «Завершено» — за краем экрана: мышью туда не попасть, пока доску не подвинули.
+      await body.scrollIntoViewIfNeeded()
+      const box = await body.boundingBox()
+      await page.mouse.click(box.x + 2, box.y + 60)
+      await pageDown('щелчок по свободному месту')
+
+      await body.evaluate((el) => { el.scrollTop = 0 })
+      const [first, , third] = await cardsIn(page, 'done')
+      await grab(page, 'done', first)
+      const under = await column(page, 'done').locator(`.dc-card[data-id="${third}"]`).boundingBox()
+      await page.mouse.move(under.x + 60, under.y + under.height - 4, { steps: 4 })
+      await page.mouse.up()
+      await page.waitForFunction((id) => document.querySelector('.sh-board__column[data-column="done"] .dc-card').dataset.id !== id, first)
+      await pageDown('после переноса в колонке')
+
+      await body.evaluate((el) => { el.scrollTop = 0 })
+      await grab(page, 'done', (await cardsIn(page, 'done'))[1])
+      await page.keyboard.press('Escape')
+      await page.mouse.up()
+      assert.deepEqual(await boardState(), { focused: false, outline: 'none' }, 'после Escape')
+      await pageDown('после Escape')
+      assert.deepEqual(errors, [])
+    } finally {
+      await close()
+    }
+  })
+
   const writes = (page) => page.evaluate(() => window.__supabaseStats.requests.filter((r) => r.table === 'doc_check_requests' && r.op === 'update').length)
   // Нажать на карточку (за верх: там заголовок) и повести; остальное — по шагам в самом тесте.
   const press = async (page, status, id) => {

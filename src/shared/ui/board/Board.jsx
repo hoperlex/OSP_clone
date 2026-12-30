@@ -1,5 +1,6 @@
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import BoardColumn from './BoardColumn.jsx'
+import { focusBoard } from './focus.js'
 import { dragCard, panByDrag, pressedScrollbar } from './gestures.js'
 import { dropPlace, nextOf, slotPlace } from './place.js'
 
@@ -173,8 +174,8 @@ function Board({
     focusCard(id) {
       if (followed.current !== String(id)) followed.current = null
       const title = titleOf(String(id))
-      const target = title?.offsetParent ? title : boardRef.current
-      target?.focus({ preventScroll: true })
+      if (title?.offsetParent) title.focus({ preventScroll: true })
+      else focusBoard(boardRef.current)
     },
     isDragging: () => dragging.current,
   }), [endGesture, titleOf])
@@ -215,7 +216,10 @@ function Board({
     const target = title?.offsetParent ? title : box
     if (active && active !== document.body && active !== box && active !== target) followed.current = null
     // Поверх страницы открыто окно — фокус его, даже пока он ни на чём не стоит.
-    else if (active !== target && !modalOver(box)) target.focus({ preventScroll: true })
+    else if (active !== target && !modalOver(box)) {
+      if (target === box) focusBoard(box)
+      else target.focus({ preventScroll: true })
+    }
   })
 
   // Положение доски переживает уход с неё и обновление страницы.
@@ -271,7 +275,7 @@ function Board({
 
   return (
     <div
-      ref={boardRef} className={classes} role="group" aria-label={label} aria-busy={waiting || undefined} tabIndex={-1}
+      ref={boardRef} className={classes} role="group" aria-label={label} aria-busy={waiting || undefined}
       style={shared ? { '--sh-board-min-w': columnWidth.min, '--sh-board-max-w': columnWidth.max } : { '--sh-board-col-w': columnWidth }}
       onPointerDown={handlePointerDown} onDragStart={(e) => e.preventDefault()}
     >

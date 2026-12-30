@@ -1,5 +1,6 @@
 import { Fragment, memo, useLayoutEffect, useMemo, useRef } from 'react'
 import { IconColumnCollapse, IconColumnExpand, IconSortManual, IconSortNewest, IconSortOldest } from '../../../components/icons/ActionIcons'
+import { focusBoard } from './focus.js'
 
 const SORT_ICON = { manual: IconSortManual, newest: IconSortNewest, oldest: IconSortOldest }
 // Название карточки помечает страница: на него встаёт фокус, и за него, хоть это и кнопка, карточку можно тащить.
@@ -55,7 +56,8 @@ function BoardColumn({
     const active = document.activeElement
     if (active && active !== document.body) return
     const title = bodyRef.current?.querySelectorAll(':scope > .sh-board__item')[index]?.querySelector('[data-board-title]')
-    ;(title ?? rootRef.current.closest('.sh-board')).focus()
+    if (title) title.focus()
+    else focusBoard(rootRef.current.closest('.sh-board'))
   }, [limit])
 
   const count = items.length
