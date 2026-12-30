@@ -129,6 +129,15 @@ describe('Окно заявки: правила без браузера', () => 
         '../../../components/requests/requestWindow.css', ['.dc-file-icon', '.dc-file-btn', '.dc-muted', '.dc-retry']],
       ['components/doccheck/DocCheckFormModal.css', ['components/doccheck/DocCheckFormModal.jsx'], './DocCheckFormModal.css',
         ['.dc-form-row', '.dc-drop', '.dc-type-opt']],
+      // Общие части «Заявок на проверку ДП/ДС» и «Заявок на ДС»: каркас карточки, шапка, кружки.
+      ['components/requests/requestWindow.css', ['components/requests/RequestCard.jsx'], './requestWindow.css', ['.dc-chip']],
+      ['components/requests/RequestCard.css', ['components/requests/RequestCard.jsx'], './RequestCard.css',
+        ['.dc-card', '.dc-card-foot', '.dc-chip--created', '.dc-count']],
+      ['components/requests/RequestsHeader.css', ['components/requests/RequestsHeader.jsx'], './RequestsHeader.css',
+        ['.dc-head', '.dc-toolbar', '.dc-search', '.dc-mode-toggle']],
+      ['components/requests/Avatars.css', ['components/requests/Avatars.jsx'], './Avatars.css', ['.dc-avatar', '.dc-avatars']],
+      ['pages/dc-requests-board/ui/dcBoardHeader.css', ['pages/dc-requests-board/ui/DcBoardHeader.jsx'], './dcBoardHeader.css',
+        ['.dcb-by', '.dcb-note']],
     ]
     for (const [file, users, spec, classes] of owners) {
       const css = read(file)

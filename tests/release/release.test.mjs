@@ -86,10 +86,19 @@ function stylesAfter(dist, pages) {
 }
 
 // Таблицы узнаются по своему правилу: имена файлов сборки с хэшем и меняются вместе с разбиением на куски.
-const BOARD_STYLES = '.dc-card{content-visibility'
-const EARLIER_STYLES = {
+const BOARD_STYLES = '.dc-card.is-overdue{'
+// Общие части досок заявок (src/components/requests): идут после workUi.css и основы окна, но раньше стилей страницы.
+const PART_STYLES = {
+  'каркаса карточки (RequestCard.css)': '.dc-card{content-visibility',
+  'шапки (RequestsHeader.css)': '.dc-header-actions{',
+  'кружков (Avatars.css)': '.dc-avatars{',
+}
+const BASE_STYLES = {
   'workUi.css': '.ui-work.ui-work,',
   'основы окна (requestWindow.css)': '.doc-check-page .modal-overlay{',
+}
+const EARLIER_STYLES = {
+  ...BASE_STYLES,
   'формы (DocCheckFormModal.css)': '.dc-form-modal{',
   'переписки (discussion.css)': '.dc-talk{',
 }
@@ -147,10 +156,19 @@ describe('Страховочный релиз: обновление, ошибк�
         if (at === null) broken.push(`${where}: нет стилей ${name} (правило «${rule}»)`)
         else if (at > board) broken.push(`${where}: стили доски подключаются раньше стилей ${name}`)
       }
+      for (const [part, partRule] of Object.entries(PART_STYLES)) {
+        const at = place(partRule)
+        if (at === null) { broken.push(`${where}: нет стилей ${part} (правило «${partRule}»)`); continue }
+        if (at > board) broken.push(`${where}: стили доски подключаются раньше стилей ${part}`)
+        for (const [name, rule] of Object.entries(BASE_STYLES)) {
+          if (place(rule) > at) broken.push(`${where}: стили ${part} подключаются раньше стилей ${name}`)
+        }
+      }
     }
     assert.deepEqual(broken, [], `Сломан порядок стилей досок заявок в боевой сборке:\n${broken.join('\n')}\n`
       + 'Правила DocCheckRequestsPage.css той же силы должны идти последними. Смотрите vite.config.js, '
-      + 'build.rollupOptions.output.manualChunks (запись doc-check-page-styles), и порядок импортов CSS на этих страницах.')
+      + 'build.rollupOptions.output.manualChunks (записи doc-check-page-styles и request-parts-styles), и порядок импортов CSS '
+      + 'на этих страницах и в общих частях (RequestCard подключается раньше Avatars).')
   })
 
   it('нет /config.json (вместо него index.html) — приложение стартует', async () => {

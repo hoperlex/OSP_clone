@@ -558,7 +558,8 @@
 - **Без миграции** колонок места нет: место не посылается и не запрашивается, доска стоит по времени создания, статусы переносятся,
   переставить внутри колонки нельзя.
 - **«Документы» окна заявки** (29.12.2026) — общий с окном ДП/ДС блок [RequestDocs](src/components/requestDocs/RequestDocs.jsx); разделы и правила задаёт `renderWindowDocs` страницы. У файла — «.md» и перенос в любой раздел, включая «Из обсуждения» (правила — «Перенос между разделами» выше). Раздел, куда сейчас нельзя добавлять (отчёт до итога проверки), файл не принимает. Файл с компьютера, брошенный на раздел, — то же, что «+ Файл». «Файл перенесён» в «Историю» пишет страница. Файлы `dc_request_chat_moved` лежат в `docsByReq`, но в реестр, счётчики и Excel не идут (`isMovedToChat`); число на карточке доски от переноса не меняется. Безвозвратное удаление заявки убирает отправленные файлы после неё самой. В виде «Реестр» ни «.md», ни переноса нет. Тесты — `tests/tender/dc-request-window-docs.test.mjs`, сервер — `tests/osp-api/doc-check-md.test.mjs`, `doc-check-file-move.test.mjs`.
-- Код — `src/pages/dc-requests-board/` (`model/board.js` и `model/writes.js` без React, `ui/`), `DcRequestsPage.jsx`; оформление —
+- Код — `src/pages/dc-requests-board/` (`model/board.js` и `model/writes.js` без React, `ui/`), `DcRequestsPage.jsx`; каркас
+  карточки, шапка и кружки — общие с ДП/ДС, `src/components/requests/` (`tests/tender/request-parts.test.mjs`); оформление —
   `docs/UI_GUIDELINES.md`. База — `supabase/migrations/20270423_dc_request_board_order.sql`,
   `migration/yandex/20270423_dc_request_board_order.sql` (+ `.check.sql`), проверка — `migration/backup/checks/20270423.sql` (до
   миграции — FAIL), откат — `migration/rollback/20270423_dc_request_board_order_rollback.sql` (снимает триггер и функцию; колонки и

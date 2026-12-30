@@ -705,12 +705,16 @@ rose). На телефоне переключатель — своей стро�
 `/dc-requests` открывается доской (решение владельца 29.12.2026), реестр — переключателем «Доска | Реестр». Срез —
 `src/pages/dc-requests-board/`; что переносится и кем — `docs/claude-reference/contracts-and-requests.md`, «Доска «Заявок на ДС»».
 
-- **Стили `dc-*` общие с доской ДП/ДС** — проверять обе доски. `DcBoard` подключает `DocCheckRequestsPage.css` (карточка, содержимое окна)
+- **Стили `dc-*` общие с доской ДП/ДС** — проверять обе доски. Каркас карточки (`RequestCard`), две строки шапки
+  (`RequestsHeader`) и кружки (`Avatars`) — общие компоненты `src/components/requests/`, стили каждого рядом с ним; классы `dc-card*`,
+  `dc-head`, `dc-toolbar`, `dc-avatar*` правятся там и действуют на обе доски. Своё у ДП/ДС — в `DocCheckRequestsPage.css`, у ДС —
+  в `ui/dcBoard.css` и `ui/dcBoardHeader.css`. `DcBoard` подключает `DocCheckRequestsPage.css` (раскладка и цвета страницы, содержимое окна)
   и `components/requests/requestWindow.css` (основа окна: затемнение, рамка, шапка, кнопки, плашки); сама доска — общая,
   `shared/ui/board`. Переписка — `components/discussion/discussion.css`, форма ДП/ДС —
   `components/doccheck/DocCheckFormModal.css`. Своё — `ui/dcBoard.css`, классы `dcb-*`. В `vite.config.js` стили страницы досок вынесены
   отдельным CSS-куском `doc-check-page-styles`: он подключается после `workUi.css` и основы окна, иначе те перебивают правила страницы
-  той же силы.
+  той же силы. Стили общих частей — куском `request-parts-styles`: после `workUi.css` и основы окна, раньше стилей страницы
+  (порядок проверяет `tests/release`).
 - **Два корня страницы.** Доска — `.doc-check-page ui-work` (`is-board`; в «Удалённых» без него). Следом —
   `.dc-requests-page … is-under-board`: в нём окна страницы и таблица «Удалённых», при доске он `display: contents`. Окно заявки
   лежит во втором корне в своей обёртке `.doc-check-page.dcb-window-host`, поэтому на него действуют стили обоих.
