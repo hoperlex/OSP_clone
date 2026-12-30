@@ -122,11 +122,13 @@ describe('Окно заявки: правила без браузера', () => 
         ['.dc-general-talk', '.dc-chip--mail', '.dc-files', '.dc-assign']],
       ['components/discussion/discussion.css', ['components/discussion/Discussion.jsx'], './discussion.css',
         ['.dc-talk-list', '.dc-talk-msg', '.dc-inline-add']],
-      ['components/requests/requestWindow.css',
-        ['components/doccheck/DocCheckDetailModal.jsx', 'components/doccheck/DocCheckFormModal.jsx', 'components/discussion/Discussion.jsx'],
+      ['components/requests/requestWindow.css', ['components/doccheck/DocCheckFormModal.jsx', 'components/discussion/Discussion.jsx'],
         '../requests/requestWindow.css', ['.doc-check-page .modal-overlay', '.doc-check-page .modal-close', '.dc-icon-btn']],
+      // Общее окно заявки обоих разделов; ДП/ДС рисует в нём плашку номера и метки из стилей карточки.
       ['components/requests/requestWindow.css', ['components/requests/RequestWindow.jsx'], './requestWindow.css',
-        ['.doc-check-page .modal-overlay', '.dc-file-icon', '.dc-file-btn', '.dc-muted', '.dc-retry']],
+        ['.doc-check-page .modal-overlay', '.dc-detail-modal', '.dc-file-icon', '.dc-file-btn', '.dc-muted', '.dc-retry']],
+      ['components/requests/RequestCard.css', ['components/doccheck/DocCheckDetailModal.jsx'], '../requests/RequestCard.css',
+        ['.dc-card-chips', '.dc-chip--id']],
       ['components/doccheck/DocCheckFormModal.css', ['components/doccheck/DocCheckFormModal.jsx'], './DocCheckFormModal.css',
         ['.dc-form-row', '.dc-drop', '.dc-type-opt']],
       // Общие части «Заявок на проверку ДП/ДС» и «Заявок на ДС»: каркас карточки, шапка, кружки.
@@ -145,7 +147,7 @@ describe('Окно заявки: правила без браузера', () => 
       for (const user of users) assert.ok(read(user).includes(`import '${spec}'`), `${user} подключает ${spec}`)
       assert.doesNotMatch(css, /\.dc-steps?\b|\.dc-step-/, `${file}: стилей шагов не осталось`)
     }
-    const used = ['DocCheckDiscussion', 'DocCheckFiles', 'DocCheckDetailModal']
+    const used = ['DocCheckFiles', 'DocCheckDetailModal']
       .map((f) => fs.readFileSync(path.join(REPO, 'src', 'components', 'doccheck', `${f}.jsx`), 'utf8')).join('')
     assert.doesNotMatch(used, /task-checklist|task-comment|task-inline-add/)
   })
@@ -857,6 +859,9 @@ describe('Окно заявки на проверку ДП/ДС в браузе�
       const patches = await page.evaluate(() => window.__patches)
       assert.equal(patches.length, 1)
       assert.ok(!('email_link' in patches[0]), 'ссылку форма не шлёт')
+      // Форма стояла поверх окна заявки — оно осталось.
+      await modal.locator('.modal-close').click()
+      await modal.waitFor({ state: 'detached' })
 
       // У dcr-3 ссылка с прежней доски — поле в правке есть.
       modal = await openCard(page, 'dcr-3')
@@ -874,7 +879,9 @@ describe('Окно заявки на проверку ДП/ДС в браузе�
       assert.equal(await card(page, 'dcr-3').locator('.dc-chip--mail').count(), 0)
       const log = await page.evaluate(() => window.__fakeDb.doc_check_request_audit_log.filter((l) => l.request_id === 'dcr-3').map((l) => l.field_name))
       assert.deepEqual(log, ['email_link'])
-      const detail = await openCard(page, 'dcr-3', 'История')
+      // Окно заявки под формой осталось — «История» в нём.
+      const detail = page.locator('.dc-detail-modal')
+      await detail.getByRole('tab', { name: 'История' }).click()
       await detail.locator('.dc-history li').first().waitFor()
       assert.match(await detail.locator('.dc-history').textContent(), /Ссылка на письмо/)
       assert.deepEqual(errors, [])

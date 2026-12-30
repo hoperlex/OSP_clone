@@ -2,6 +2,7 @@ import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import GrowingField from './GrowingField'
 import { addDraftFiles, draftKey, isUnsent, readDraft, removeDraftFile, sendDraft, setDraftText, useDraft } from './draftStore'
 import S3DocumentPreview from '../S3DocumentPreview'
+import { Above } from '../requests/WindowsAbove'
 import { downloadS3File } from '../FileDownload'
 import PaperclipIcon from '../icons/PaperclipIcon'
 import { IconDownload, IconImage } from '../icons/ActionIcons'
@@ -13,7 +14,7 @@ import { formatDateTimeRu } from '../../utils/taskHelpers'
 import '../requests/requestWindow.css'
 import './discussion.css'
 
-// Общий компонент досок «Заявки на проверку ДП/ДС» (doccheck/DocCheckDiscussion.jsx) и «Заявки на ДС» (pages/dc-requests-board). Раздел
+// Общий компонент окон заявок «на проверку ДП/ДС» и «на ДС» (ставит общее окно — components/requests/RequestWindow). Раздел
 // передаёт запросы (service — services/discussion.js), сообщения и отметки (useDiscussion). Стили dc-talk-* — в discussion.css, кнопки,
 // общие с окном заявки, — в components/requests/requestWindow.css; оба подключены здесь.
 //   onOpenFile — просмотр файла открывает хозяин (по умолчанию — сам компонент, внутри себя);
@@ -425,7 +426,7 @@ export default function Discussion({
           <span>Отпустите — файлы прикрепятся к сообщению</span>
         </div>
       )}
-      {preview && <S3DocumentPreview doc={preview} onClose={() => setPreview(null)} />}
+      {preview && <Above inner><S3DocumentPreview modal doc={preview} onClose={() => setPreview(null)} /></Above>}
     </section>
   )
 }

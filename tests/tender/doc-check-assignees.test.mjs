@@ -131,9 +131,13 @@ describe('Исполнители и создание заявки в брауз�
     await form.waitFor()
     return form
   }
+  // Форма стоит поверх окна заявки — после записи оно остаётся; закрываем: дальше тест идёт по доске.
   const save = async (form) => {
     await form.getByRole('button', { name: 'Сохранить' }).click()
     await form.waitFor({ state: 'detached' })
+    const modal = form.page().locator('.dc-detail-modal')
+    await modal.locator('.modal-close').click()
+    await modal.waitFor({ state: 'detached' })
   }
 
   it('на карточке, в окне заявки и в реестре — только юристы; другая роль, вписанное имя и заблокированный не видны', async () => {

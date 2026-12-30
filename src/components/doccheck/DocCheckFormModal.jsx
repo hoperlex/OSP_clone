@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import FilterDropdown from '../FilterDropdown'
 import ContractNumberField from './ContractNumberField'
 import DocCheckLabelsInput from './DocCheckLabelsInput'
@@ -32,6 +32,7 @@ import {
   shownAssigneeIds,
   toDateTimeInput,
 } from '../../utils/docCheckHelpers'
+import { useWindowAbove } from '../requests/windowsAbove'
 import '../requests/requestWindow.css'
 import './DocCheckFormModal.css'
 
@@ -138,7 +139,7 @@ export default function DocCheckFormModal({
   request, status, objects, counterpartyOptions, employees, labelSuggestions,
   hasBoardFields, hasCardFields, canEditCreated, canEditNumber = canEditCreated, creatorOnly = false, ownObjects, ownObjectsFailed = false, fixedType = null,
   hasTenderField = false, tenders = null, tendersFailed = false,
-  onSave, onClose,
+  onSave, onClose, onEnteredChange,
 }) {
   const [form, setForm] = useState(() => (request
     ? {
@@ -163,6 +164,16 @@ export default function DocCheckFormModal({
   const [files, setFiles] = useState([])
   const [typedNumber, setTypedNumber] = useState(null) // номер договора, вписанный администратором: { objectId, value }; null — подставленный
   const set = (patch) => { setForm(f => ({ ...f, ...patch })); setError('') }
+  // Поверх окна заявки: своих клавиш и фокуса у формы нет — их держит окно (по Escape не закрывается ни одно из двух).
+  const overlayRef = useRef(null)
+  useWindowAbove({ held: true, node: overlayRef })
+  // Есть ли введённое: о нём спрашивает ссылка на другую заявку (страница).
+  const initialForm = useRef(form)
+  const entered = conceptFiles.length > 0 || files.length > 0 || typedNumber != null || JSON.stringify(form) !== JSON.stringify(initialForm.current)
+  useEffect(() => {
+    onEnteredChange?.(entered)
+    return () => onEnteredChange?.(false)
+  }, [entered, onEnteredChange])
   // Без этих полей вставка их не шлёт — в базе они берут значения по умолчанию.
   const showWorkFields = !!request && hasBoardFields && !creatorOnly
   // Ссылка на письмо — только в правке заявки, где она уже стоит (при создании её не вводят).
@@ -301,7 +312,7 @@ export default function DocCheckFormModal({
 
   return (
     // Щелчок мимо окна форму не закрывает: введённое и выбранные файлы пропали бы. Закрывают «×» и «Отмена».
-    <div className="modal-overlay" {...blockStrayDrop}>
+    <div ref={overlayRef} className="modal-overlay" {...blockStrayDrop}>
       <div className="modal dc-form-modal" role="dialog" aria-modal="true" aria-label={request ? 'Изменить заявку' : 'Новая заявка'} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div>

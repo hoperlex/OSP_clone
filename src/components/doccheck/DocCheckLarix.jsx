@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { db } from '../../api'
 import { IconCheck, IconClose, IconPencil, IconPlus, IconTrash } from '../icons/ActionIcons'
+import { useEntered } from '../requests/windowsAbove'
 
 // Блок «Larix» карточки заявки: одна строка со ссылкой, правится прямо здесь (миграция 20270416). Читает и пишет свою колонку
 // сам: без миграции блока нет, остальная карточка работает.
@@ -21,6 +22,9 @@ export default function DocCheckLarix({ requestId, canEdit, refreshKey, onSaved 
       })
     return () => { cancelled = true }
   }, [requestId, refreshKey])
+
+  // Набранная и не сохранённая ссылка: окно заявки не закроется от Escape и щелчка мимо, «×» спросит.
+  useEntered(canEdit && (editing || !url) && !!draft.trim() && draft.trim() !== url)
 
   if (url === undefined || (!url && !canEdit)) return null
 

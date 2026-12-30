@@ -5,6 +5,7 @@ import { downloadS3File } from '../FileDownload'
 import { RequestDocs } from '../requestDocs'
 import DocCheckMdPreview from './DocCheckMdPreview'
 import S3DocumentPreview from '../S3DocumentPreview'
+import { Above } from '../requests/WindowsAbove'
 import { IconCloud } from '../icons/ActionIcons'
 import { DOC_CHECK_CHAT_CATEGORY, DOC_CHECK_CHAT_MOVED_CATEGORY, DOC_CHECK_CONCEPT_CATEGORY } from '../../utils/docCheckHelpers'
 
@@ -43,6 +44,7 @@ export default function DocCheckFiles({
   talkReady = false, // сообщения прочитаны (и обсуждение с файлами есть): можно переносить в «Из обсуждения»
   onCount, // сколько файлов показано — для заголовка раздела
   contractIdLabel = null, // ID документа реестра для человека (у ДС — 131.1); null — сквозной из signalUpload
+  reloadKey = 0, // сменился — список читается заново (вернулись на вкладку окна)
 }) {
   const [docs, setDocs] = useState([])
   const [state, setState] = useState('loading') // loading | ready | error
@@ -75,7 +77,7 @@ export default function DocCheckFiles({
       setState(prev => (prev === 'ready' ? prev : 'error'))
     }
   }, [requestId])
-  useEffect(() => { load() }, [load])
+  useEffect(() => { load() }, [load, reloadKey])
   // Отправили файлы в переписке — перечитать (часть «Из обсуждения»), если их ещё нет среди прочитанных. При открытии окна
   // переписка и файлы читаются разом, и файлы переписки уже в списке — второй запрос не нужен (13.11.2026: окно открывалось
   // с лишним чтением файлов).
@@ -203,37 +205,45 @@ export default function DocCheckFiles({
       {canEdit && (
         <input ref={input} type="file" hidden multiple aria-label="Добавить файлы" onChange={(e) => { upload(pickFor.current, e.target.files); e.target.value = '' }} />
       )}
+      {/* Окна поверх окна заявки говорят о себе (components/requests/windowsAbove.js). Просмотр стоит внутри самого окна. */}
       {exporting && signalCtx && (
-        <Suspense fallback={null}>
-          <SignalUploadDialog
-            requestId={requestId}
-            doc={exporting}
-            context={signalCtx}
-            idLabel={contractIdLabel}
-            canViewContracts={canViewContracts}
-            returnFocus={() => exportOpener.current}
-            onUploaded={uploaded}
-            onClose={() => setExporting(null)}
-          />
-        </Suspense>
+        <Above>
+          <Suspense fallback={null}>
+            <SignalUploadDialog
+              requestId={requestId}
+              doc={exporting}
+              context={signalCtx}
+              idLabel={contractIdLabel}
+              canViewContracts={canViewContracts}
+              returnFocus={() => exportOpener.current}
+              onUploaded={uploaded}
+              onClose={() => setExporting(null)}
+            />
+          </Suspense>
+        </Above>
       )}
       {mdOpen && (
-        <DocCheckMdPreview
-          sourceId={mdOpen.doc.id}
-          name={mdOpen.name}
-          note={mdOpen.note}
-          opener={mdOpen.opener}
-          onClose={() => setMdOpen(null)}
-          onDownload={mdOpen.onDownload}
-          onMissing={mdOpen.onMissing}
-        />
+        <Above>
+          <DocCheckMdPreview
+            sourceId={mdOpen.doc.id}
+            name={mdOpen.name}
+            note={mdOpen.note}
+            opener={mdOpen.opener}
+            onClose={() => setMdOpen(null)}
+            onDownload={mdOpen.onDownload}
+            onMissing={mdOpen.onMissing}
+          />
+        </Above>
       )}
       {preview && (
-        <S3DocumentPreview
-          doc={preview}
-          onClose={() => setPreview(null)}
-          onRenamed={canEdit && preview.doc_category !== DOC_CHECK_CHAT_CATEGORY ? renamed : undefined}
-        />
+        <Above inner>
+          <S3DocumentPreview
+            modal
+            doc={preview}
+            onClose={() => setPreview(null)}
+            onRenamed={canEdit && preview.doc_category !== DOC_CHECK_CHAT_CATEGORY ? renamed : undefined}
+          />
+        </Above>
       )}
     </div>
   )

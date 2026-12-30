@@ -1,5 +1,5 @@
 /* Общая основа окон заявки: затемнение, рамка, шапка, «×», кнопки и плашки, которыми пользуются и окно заявки, и форма
-   (и переписка внутри окна). Подключают DocCheckDetailModal, DocCheckFormModal, Discussion, окно и доска ДС. В сборке идёт раньше
+   (и переписка внутри окна). Подключают RequestWindow, DocCheckFormModal, Discussion и доска ДС. В сборке идёт раньше
    стилей страницы: правила «.dc-chip--*», «.dc-file-md» той же силы, что здесь, и должны идти после. */
 
 /* ── Основа окон раздела ────────────────────────────────────────────────── */
@@ -26,6 +26,13 @@
   overscroll-behavior: contain;
   contain: paint;
 }
+/* Окно заявки (RequestWindow): берёт фокус само — без рамки вокруг всего окна; так же форма поверх него, которой фокус отдаёт
+   оно. «Общая» на других вкладках остаётся в DOM спрятанной. Рамка фокуса вкладки — внутрь: снаружи её режут края окна. */
+.doc-check-page .dc-detail-modal.modal[tabindex]:focus-visible,
+.doc-check-page .dc-form-modal.modal[tabindex]:focus-visible { outline: none; }
+.doc-check-page .dc-detail-modal .dc-detail-body[hidden] { display: none; }
+.doc-check-page .dc-detail-modal.modal .dc-detail-body:focus-visible { outline-offset: -2px; }
+.doc-check-page .dc-detail-modal.modal .dc-detail-body:last-child:focus-visible { border-bottom-left-radius: inherit; border-bottom-right-radius: inherit; }
 .doc-check-page .modal-header {
   display: flex;
   justify-content: space-between;

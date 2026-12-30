@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { describeDocument, renameDocument } from '../../services/s3'
 import { composeFileName, fileNameProblem, splitFileName } from '../../utils/fileRename'
 import { previewKind } from '../../utils/filePreview'
+import { useEntered } from '../requests/windowsAbove'
 import './requestDocs.css'
 
 // Строка файла заявки: реестр и окна «Заявок на ДС», «Документы» окон обеих досок (RequestDocs). Надпись — описание файла, а его нет —
@@ -28,6 +29,7 @@ export default function RequestDocChip({ doc, details, canEdit, onPreview, onDow
   const inputRef = useRef(null)
   const pressTimer = useRef(null)
   const editing = draft !== null
+  useEntered(editing) // открытая правка — «введённое» окна заявки (там, где окно за этим следит)
 
   // Глазик — у PDF, картинок, Word и Excel (13.11.2026: «Отчёт по документам» — почти всегда .docx, глазика у него не было).
   const previewable = previewKind(doc.mime_type, doc.file_name) != null

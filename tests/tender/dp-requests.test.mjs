@@ -304,6 +304,9 @@ describe('Заключение ДП: страницы', { skip: !launch && 'Не
       await form(page).waitFor({ state: 'detached' })
       const saved = await page.evaluate(() => window.__fakeDb.doc_check_requests.find((r) => r.id === 'dcr-dpc-2').tender_id)
       assert.equal(saved, null)
+      // Форма стояла поверх окна заявки — оно осталось и показывает записанное.
+      await modal.locator('.modal-close').click()
+      await modal.waitFor({ state: 'detached' })
 
       await page.locator('.dc-card[data-id="dcr-1"]').click()
       await page.locator('.dc-detail-modal').waitFor()

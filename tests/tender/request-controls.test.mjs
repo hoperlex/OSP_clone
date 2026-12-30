@@ -182,8 +182,7 @@ describe('Заявки ДП/ДС и ДС: меню, вкладки и списк
     })
   })
 
-  // Список или меню поверх окна: Escape и щелчок мимо закрывают только его. escapeCloses — окно само закрывается по Escape и
-  // щелчку мимо (ДС): тогда следующее нажатие закрывает и его.
+  // Список или меню поверх окна: Escape и щелчок мимо закрывают только его. escapeCloses — следующее нажатие закрывает и окно.
   async function above(page, window, name, { open, popup, escapeCloses, reopen }) {
     for (const way of ['Escape', 'щелчок мимо']) {
       const act = () => (way === 'Escape' ? page.keyboard.press('Escape') : page.mouse.click(3, 3))
@@ -213,19 +212,22 @@ describe('Заявки ДП/ДС и ДС: меню, вкладки и списк
     ['пункт', async () => { await trigger.click(); await list(page).locator('.fdrop-option').first().focus() }],
   ]
 
-  // «Окно остаётся» здесь начнёт что-то проверять, когда окно ДП/ДС само станет слушать Escape (этап 5а).
-  it('ДП/ДС: Escape и щелчок мимо при раскрытом списке, меню «.md» и «Перенести в…» окно заявки не трогают', async () => {
+  it('ДП/ДС: Escape и щелчок мимо при раскрытом списке, меню «.md» и «Перенести в…» закрывают только их, следующий — окно', async () => {
     await run(DP, async ({ page }) => {
-      await card(page, 'dcr-2').locator('.dc-card-title').click()
       const window = page.locator('.dc-detail-modal')
-      await window.locator('.dcr-doc-chip').first().waitFor()
-      const status = window.locator('.dc-status-picker .fdrop-trigger')
-      await above(page, window, 'статус', { open: () => status.click(), popup: () => list(page) })
-      for (const [where, open] of places(page, window.locator('.dc-assign-picker .fdrop-trigger').first())) {
-        await above(page, window, `исполнители, фокус — ${where}`, { open, popup: () => list(page) })
+      const openWindow = async () => {
+        await card(page, 'dcr-2').locator('.dc-card-title').click()
+        await window.locator('.dcr-doc-chip').first().waitFor()
       }
-      await above(page, window, 'меню «.md»', { open: () => window.locator('.dc-file-md.is-on').first().click(), popup: () => mdMenu(page) })
-      await above(page, window, '«Перенести в…»', { open: openMove(window), popup: () => moveMenu(page) })
+      await openWindow()
+      const next = { escapeCloses: true, reopen: openWindow }
+      const status = window.locator('.dc-status-picker .fdrop-trigger')
+      await above(page, window, 'статус', { open: () => status.click(), popup: () => list(page), ...next })
+      for (const [where, open] of places(page, window.locator('.dc-assign-picker .fdrop-trigger').first())) {
+        await above(page, window, `исполнители, фокус — ${where}`, { open, popup: () => list(page), ...next })
+      }
+      await above(page, window, 'меню «.md»', { open: () => window.locator('.dc-file-md.is-on').first().click(), popup: () => mdMenu(page), ...next })
+      await above(page, window, '«Перенести в…»', { open: openMove(window), popup: () => moveMenu(page), ...next })
     })
   })
 
@@ -268,22 +270,24 @@ describe('Заявки ДП/ДС и ДС: меню, вкладки и списк
       const tab = name => window.getByRole('tab', { name, exact: true })
       const state = () => window.evaluate((root) => {
         const selected = root.querySelector('[role="tab"][aria-selected="true"]')
-        const panels = [...root.querySelectorAll('[role="tabpanel"]')]
+        // «Общая» остаётся в DOM спрятанной — считается только показанная панель.
+        const panels = [...root.querySelectorAll('[role="tabpanel"]')].filter(el => !el.hidden)
         return {
           selected: selected.textContent, focused: document.activeElement.textContent, panels: panels.length,
           linked: panels[0].id === selected.getAttribute('aria-controls') && panels[0].getAttribute('aria-labelledby') === selected.id,
-          others: [...root.querySelectorAll('[role="tab"][aria-selected="false"]')].map(el => el.getAttribute('aria-controls')),
+          others: [...root.querySelectorAll('[role="tab"][aria-selected="false"]')].map(el => el.hasAttribute('aria-controls')),
         }
       })
-      const at = name => ({ selected: name, focused: name, panels: 1, linked: true, others: [null] })
+      // Со спрятанной «Общей» связана и её невыбранная вкладка.
+      const at = name => ({ selected: name, focused: name, panels: 1, linked: true, others: [name !== 'Общая'] })
       assert.equal(await window.getByRole('tablist', { name: 'Разделы заявки' }).count(), 1)
       await tab('Общая').focus()
       for (const [key, name] of [['ArrowRight', 'История'], ['ArrowRight', 'Общая'], ['ArrowLeft', 'История'], ['Home', 'Общая'], ['End', 'История']]) {
         await page.keyboard.press(key)
         assert.deepEqual(await state(), at(name), key)
-        assert.equal(await window.locator('.dc-info').count(), name === 'Общая' ? 1 : 0, key)
+        assert.equal(await window.locator('.dc-info').isVisible(), name === 'Общая', key)
       }
-      await window.locator('.dc-history, .dc-muted', { hasText: /./ }).first().waitFor()
+      await window.locator('.dc-history li').or(window.getByText('Изменений пока нет')).first().waitFor()
     })
   })
 
@@ -368,7 +372,7 @@ describe('Заявки ДП/ДС и ДС: меню, вкладки и списк
   }
 
   const DP_ITEMS = [
-    { label: 'Открыть заявку', shown: '.dc-detail-modal', noFocus: true },
+    { label: 'Открыть заявку', shown: '.dc-detail-modal' },
     { label: 'Удалить' },
   ]
   for (const item of DP_ITEMS) {

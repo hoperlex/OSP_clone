@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Dialog } from '../../shared/ui/dialog'
+import { Above } from '../requests/WindowsAbove'
 import { Notice } from '../../shared/ui/notice'
 import PaperclipIcon from '../icons/PaperclipIcon'
 import { IconAlert, IconAlertCircle, IconClock, IconDownload, IconLink, IconRefresh } from '../icons/ActionIcons'
@@ -391,7 +392,7 @@ export default function DocCheckAiAnalysis({ requestId, title, readOnly = false,
         ИИ-анализ
         {badge && <span className={`dc-ai-badge is-${badge.tone}`}><span>{badge.text}</span></span>}
       </button>
-      {opener && <AnalysisDialog analysis={analysis} title={title} opener={opener} readOnly={readOnly} onClose={() => setOpener(null)} />}
+      {opener && <Above><AnalysisDialog analysis={analysis} title={title} opener={opener} readOnly={readOnly} onClose={() => setOpener(null)} /></Above>}
     </>
   )
 }

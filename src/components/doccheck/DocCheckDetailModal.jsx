@@ -1,18 +1,16 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { db, signal } from '../../api'
 import { counterpartyLabeler } from '../../utils/counterpartyIdentity'
 import FilterDropdown from '../FilterDropdown'
-import { Tabs, tabPanelProps } from '../../shared/ui/tabs'
-import { blockStrayDrop } from '../discussion/blockStrayDrop'
-import { confirmDropDraft, draftKey, isUnsent, readDraft } from '../discussion/draftStore'
 import useDiscussion from '../discussion/useDiscussion'
-import DocCheckDiscussion from './DocCheckDiscussion'
 import DocCheckFiles from './DocCheckFiles'
 import DocCheckLarix from './DocCheckLarix'
 import DocCheckAiAnalysis from './DocCheckAiAnalysis'
 import DocCheckStatusField from './DocCheckStatusField'
 import DocCheckHistory from './DocCheckHistory'
 import { Avatar } from '../requests/Avatars'
+import RequestWindow, { Box, Row } from '../requests/RequestWindow'
+import { useAbove } from '../requests/windowsAbove'
 import { IconLink } from '../icons/ActionIcons'
 import { IconUser } from '../icons/ToolbarIcons'
 import { assigneePeople, employeeName } from '../../services/employees'
@@ -36,7 +34,8 @@ import {
   shownAssigneeIds,
   shownPsdcResponsible,
 } from '../../utils/docCheckHelpers'
-import '../requests/requestWindow.css'
+// Плашка номера и ряд меток — из стилей карточки: окно открывают и там, где доски не было (реестр, ссылка на заявку).
+import '../requests/RequestCard.css'
 import { useRole } from '../../contexts/RoleContext'
 import { Link } from 'react-router-dom'
 import { CONTRACTS_REGISTRY_PATH } from '../../utils/contractsHub'
@@ -50,7 +49,7 @@ import { docIdText } from '../../utils/contractDocId'
 // соглашение» и «Загружаемые документы» (DocCheckFiles; прежняя вкладка «Документы»). Файлы меняет право правки раздела, а свою
 // заявку, пока она в «Новых», — и её автор с правом создания (рукстрой, экономист объекта; 12.11.2026): так пускают база
 // (s3_documents_doc_check_guard) и osp-api, отдел взял заявку в работу — автор пишет в обсуждение. В правой — то, что меняется в работе:
-// статус, исполнители, — и создание. Справа от сведений — переписка (DocCheckDiscussion), со своей прокруткой. Окно постоянной
+// статус, исполнители, — и создание. Справа от сведений — переписка (components/discussion), со своей прокруткой. Окно постоянной
 // высоты: вкладки разной длины его не дёргают.
 //
 // Исполнителей назначают прямо здесь, выбором в разделе «Исполнители» (11.11.2026: «сразу, без изменения заявки») — каждая
@@ -60,12 +59,13 @@ import { docIdText } from '../../utils/contractDocId'
 // работать с заявкой надо. Список колонок один и тот же (availableStatuses), поэтому
 // доска и карточка не разойдутся.
 //
-// Закрывается только «×» и «Закрыть», как карточка задачи: щелчок мимо окна (или
-// выделение текста, отпущенное за его краем) уносил бы недописанное сообщение. С неотправленным сообщением «×» и «Закрыть»
-// переспрашивают; прочий уход из окна черновик не стирает (discussion/draftStore.js).
+// Само окно — общее с «Заявками на ДС» (components/requests/RequestWindow): вкладки, колонка переписки, Escape и щелчок мимо,
+// вопрос о неотправленном, фокус, окна поверх. «×» и «Закрыть» с неотправленным сообщением, несохранённой ссылкой Larix или
+// открытой правкой имени файла переспрашивают; Escape и щелчок мимо тогда не делают ничего. Прочий уход из окна черновик
+// сообщения не стирает (discussion/draftStore.js). Форма («Изменить») открывается поверх окна.
 //
 // 12.11.2026 (решения пользователя; миграция 20270216, hasChatFields): окно больше, переписка шире; файлы в переписке
-// (DocCheckDiscussion); под исполнителями — «Согласование ПСДЦ»: ответственный — один из экономистов ОСП, необязателен,
+// (components/discussion); под исполнителями — «Согласование ПСДЦ»: ответственный — один из экономистов ОСП, необязателен,
 // назначает право правки раздела (юрист ОСП) — сразу, без формы, как исполнителей. Историю заявки пишет база: файлы — кто
 // прикрепил, открепил, переименовал, перенёс; файл, брошенный мимо частей окна, браузер не открывает вместо заявки.
 
@@ -74,37 +74,24 @@ const TABS = [
   { key: 'history', label: 'История' },
 ]
 
-// Раздел окна: заголовок полосой и содержимое. Разделы отделены друг от друга рамкой.
-function Box({ title, aside, className = '', children }) {
-  return (
-    <section className={`dc-box ${className}`.trim()}>
-      <h4 className="dc-box-head">{title}{aside != null && <span className="dc-box-aside">{aside}</span>}</h4>
-      {children}
-    </section>
-  )
-}
-
-// Строка «подпись — значение».
-function Row({ label, className, children }) {
-  return (
-    <div className="dc-row-kv">
-      <dt>{label}</dt>
-      <dd className={className}>{children}</dd>
-    </div>
-  )
-}
-
 export default function DocCheckDetailModal({
   request, employees, objects, counterparties, canEdit, canCreateOwn = false, hasBoardFields, hasCardFields, hasChatFields = false, currentUserId, deletion,
   hasTenderField = false, tendersById = null,
   refreshKey, historyRev = 0, onStatusChange, onAssign, onPsdcAssign, onEdit, onDelete, onClose, onCardCounts,
-  talkReadMark = Number.POSITIVE_INFINITY, onTalkSeen,
+  talkReadMark = Number.POSITIVE_INFINITY, onTalkSeen, returnFocus, onEnteredChange,
 }) {
   const { canView, role, isAdmin, isSuperAdmin } = useRole()
   // «ИИ-анализ» — юристу и администратору; сам доступ проверяет сервер.
   const canAi = isAdmin || isSuperAdmin || role === 'lawyer'
   const [tab, setTab] = useState('general')
-  const tabId = useId()
+  // «Общая» остаётся в окне спрятанной; вернулись на неё — файлы и ссылка Larix перечитываются.
+  const [visit, setVisit] = useState(0)
+  const selectTab = (key) => {
+    if (key === 'general' && tab !== 'general') setVisit(n => n + 1)
+    setTab(key)
+  }
+  // Под окном поверх (просмотр, форма) переписку не читают — прочитанной она не считается.
+  const covered = useAbove().length > 0
   // Записи из самого окна (файлы, ссылка Larix) — «История» перечитывается и после них.
   const [wrote, setWrote] = useState(0)
   const markWritten = useCallback(() => setWrote(n => n + 1), [])
@@ -167,17 +154,9 @@ export default function DocCheckDetailModal({
   // Перечитываются и при возврате на вкладку браузера (refreshKey).
   const loadComments = useCallback(() => takePrefetched(request.id, 'comments') || docCheckTalk.fetchComments(request.id), [request.id])
   const { comments, state: cardState, retry: retryCard, change: changeComments, unreadAfter } = useDiscussion({
-    requestId: request.id, currentUserId, load: loadComments, enabled: hasCardFields, refreshKey, shown: tab === 'general',
+    requestId: request.id, currentUserId, load: loadComments, enabled: hasCardFields, refreshKey, shown: tab === 'general' && !covered,
     readMark: talkReadMark, onCounts: onCardCounts, onSeen: onTalkSeen, onFilesSent: markFilesChanged,
   })
-
-  // Спрашиваем, только когда поле сообщения есть: у удалённой и у не загрузившейся переписки черновик просто ждёт.
-  const close = () => {
-    const key = draftKey(currentUserId, request.id)
-    const hasField = hasCardFields && !request.deleted_at && cardState === 'ready'
-    if (hasField && isUnsent(readDraft(key)) && !confirmDropDraft(key)) return
-    onClose(filesChanged.current)
-  }
 
   // Одноимённые компании — с ИНН.
   const cpLabel = useMemo(() => counterpartyLabeler(counterparties), [counterparties])
@@ -200,244 +179,219 @@ export default function DocCheckDetailModal({
   const postedIds = useMemo(() => postedChatFileIds(comments), [comments])
   const [fileCount, setFileCount] = useState(null)
 
+  const sub = (
+    <>
+      {request.request_number != null && (
+        <span className="dc-chip dc-chip--id" title="Номер заявки — не меняется">{requestIdLabel(request)}</span>
+      )}
+      <span className={`dc-status-chip ${DOC_CHECK_STATUS_CLASS[request.status] || ''}`}>
+        {DOC_CHECK_STATUS_LABEL[request.status] || request.status}
+      </span>
+      <span>{DOC_TYPE_TITLE[request.doc_type]}</span>
+      {request.archived_at && <span className="dc-detail-flag">в архиве</span>}
+      {isDeleted && <span className="dc-detail-flag is-deleted">удалена</span>}
+    </>
+  )
+
   return (
-    <div className="modal-overlay">
-      <div className="modal dc-detail-modal" role="dialog" aria-modal="true" aria-label={cardTitle(request)} {...blockStrayDrop}>
-        <div className="modal-header dc-detail-head">
-          <div className="dc-detail-heading">
-            <h3>{cardTitle(request)}</h3>
-            <p className="dc-detail-sub">
-              {request.request_number != null && (
-                <span className="dc-chip dc-chip--id" title="Номер заявки — не меняется">{requestIdLabel(request)}</span>
-              )}
-              <span className={`dc-status-chip ${DOC_CHECK_STATUS_CLASS[request.status] || ''}`}>
-                {DOC_CHECK_STATUS_LABEL[request.status] || request.status}
-              </span>
-              <span>{DOC_TYPE_TITLE[request.doc_type]}</span>
-              {request.archived_at && <span className="dc-detail-flag">в архиве</span>}
-              {isDeleted && <span className="dc-detail-flag is-deleted">удалена</span>}
-            </p>
-          </div>
-          <button className="modal-close" onClick={close} aria-label="Закрыть">×</button>
-        </div>
-
-        <Tabs
-          tabs={TABS} value={tab} onChange={setTab} label="Разделы заявки" idPrefix={tabId}
-          aside={canAi && (
-            <DocCheckAiAnalysis
-              requestId={request.id}
-              title={[requestIdLabel(request), cardTitle(request)].filter(Boolean).join(' · ')}
-              readOnly={isDeleted}
-              refreshKey={refreshKey}
-            />
-          )}
+    <RequestWindow
+      requestId={request.id} title={cardTitle(request)} sub={sub}
+      tabs={TABS} tab={tab} onTab={selectTab}
+      tabsAside={canAi && (
+        <DocCheckAiAnalysis
+          requestId={request.id}
+          title={[requestIdLabel(request), cardTitle(request)].filter(Boolean).join(' · ')}
+          readOnly={isDeleted}
+          refreshKey={refreshKey}
         />
-
-        {/* Панель одна на обе вкладки: id и подпись — от выбранной. */}
-        <div {...tabPanelProps(tabId, tab)} className={`dc-detail-body${tab === 'general' ? ` dc-general${hasCardFields ? ' has-talk' : ''}` : ''}`}>
-          {tab === 'general' && (
-            <div className="dc-general-main">
-              <div className="dc-info">
-                <div className="dc-info-col">
-                  {request.notes && (
-                    <Box title="Примечание">
-                      <p className="dc-box-text">{request.notes}</p>
-                    </Box>
-                  )}
-
-                  <Box title="Документы" className="dc-docs" aside={fileCount}>
-                    <dl className="dc-kv">
-                      <Row label="Объект">{request.objects?.name || '—'}</Row>
-                      <Row label="Контрагент">{counterpartyName}</Row>
-                      {/* Тендер заключения договора подряда (20270221, необязательно): ссылка на карточку — у кого есть раздел «Тендеры». */}
-                      {hasTenderField && isDpConclusion(request) && (
-                        <Row label="Тендер">
-                          {!request.tender_id ? '—'
-                            : canView('tenders') && tendersById?.has(request.tender_id)
-                              ? <Link to={`/tenders/${request.tender_id}`} className="dc-detail-tender">{requestTenderLabel(request.tender_id, tendersById)}</Link>
-                              : requestTenderLabel(request.tender_id, tendersById)}
-                        </Row>
-                      )}
-                      <Row label="Номер">{request.doc_number || '—'}</Row>
-                      <Row label="Дата документа" className="ui-num">{fmtDocDate(request.doc_date) || '—'}</Row>
-                      {registryDoc?.display_id != null && (
-                        <Row label="Реестр" className="dc-detail-registry">
-                          <Link to={`${CONTRACTS_REGISTRY_PATH}?id=${registryDoc.display_id}`} className="dc-detail-mail">
-                            <IconLink size={14} />Открыть в реестре
-                          </Link>
-                          <span className="dc-detail-registry-id">
-                            {registryDoc.record_type === 'dp' ? 'договор' : 'ДС'} · ID {docIdText(registryDoc, registryDoc.root_display_id)}
-                            {registryDoc.record_type === 'dp' ? ` · ${registryDoc.contract_number ? `№ ${registryDoc.contract_number}` : 'без номера'}` : ''}
-                            {registryDoc.deleted_at ? ' · в «Удалённых»' : ''}
-                          </span>
-                        </Row>
-                      )}
-                      {/* Ссылку на письмо при создании больше не вводят (11.11.2026) — строка только у заявок, где она есть. */}
-                      {hasCardFields && request.email_link && (
-                        <Row label="Письмо">
-                          {mail ? (
-                            <a className="dc-detail-mail" href={mail} target="_blank" rel="noopener noreferrer" title={request.email_link}>
-                              <IconLink size={14} />Открыть письмо
-                            </a>
-                          ) : '—'}
-                        </Row>
-                      )}
-                    </dl>
-                    <DocCheckFiles
-                      requestId={request.id}
-                      canEdit={(canEdit && !isDeleted) || authorFiles}
-                      note={authorFiles ? 'Пока заявка в «Новых заявках», файлы можно добавить и удалить. Потом их меняет отдел.' : null}
-                      onChange={markFilesChanged}
-                      postedChatIds={postedIds}
-                      talkReady={hasChatFields && cardState === 'ready'}
-                      onCount={setFileCount}
-                      canViewContracts={canSeeRegistry}
-                      signalUpload={signalUpload}
-                      contractIdLabel={registryDoc && registryDoc.id === signalUpload?.contract?.id ? docIdText(registryDoc, registryDoc.root_display_id) : null}
-                      onSignalUploaded={setSignalUpload}
-                    />
-                  </Box>
-
-                  {hasBoardFields && (
-                    <Box title="Срок и метки">
-                      <dl className="dc-kv">
-                        <Row label="Срок" className={request.due_date ? `ui-num dc-due-text is-${due}` : 'ui-num'}>
-                          {fmtDocDate(request.due_date) || '—'}{due === 'overdue' ? ' · срок прошёл' : ''}
-                        </Row>
-                        {request.labels?.length > 0 && (
-                          <Row label="Метки" className="dc-card-chips">
-                            {request.labels.map(l => <span key={l} className="dc-chip dc-chip--label">{l}</span>)}
-                          </Row>
-                        )}
-                      </dl>
-                    </Box>
-                  )}
-                </div>
-
-                <div className="dc-info-col">
-                  <Box title="Статус">
-                    <DocCheckStatusField
-                      status={request.status}
-                      statuses={statuses}
-                      disabled={!canEdit || isDeleted}
-                      onChange={(status) => onStatusChange(request, status)}
-                    />
-                  </Box>
-
-                  {hasBoardFields && (
-                    <Box title="Исполнители" aside={people.length > 0 ? people.length : null}>
-                      {people.length ? (
-                        <ul className="dc-detail-people">
-                          {people.map(p => (
-                            <li key={p.key}>
-                              <Avatar id={p.key} name={p.name} />
-                              <span className="dc-person-name">{p.name}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : <p className="dc-box-text dc-box-empty">Не назначены</p>}
-                      {canAssign && (
-                        <div className="dc-assign">
-                          <FilterDropdown
-                            label=""
-                            multiple
-                            searchable
-                            searchPlaceholder="Поиск юриста…"
-                            allLabel="Назначить"
-                            icon={<IconUser size={15} />}
-                            value={shownIds}
-                            onChange={(ids) => onAssign(request, ids)}
-                            options={lawyerOptions}
-                            formatTrigger={() => (people.length ? 'Назначить или снять' : 'Назначить исполнителя')}
-                            triggerTitle="Отметьте юристов ОСП — назначение сохраняется сразу"
-                            className="dc-assign-picker"
-                          />
-                        </div>
-                      )}
-                    </Box>
-                  )}
-
-                  {hasChatFields && (
-                    <Box title="Согласование ПСДЦ" className="dc-psdc">
-                      {psdcId ? (
-                        <ul className="dc-detail-people">
-                          <li>
-                            <Avatar id={psdcId} name={employeeName(employees, psdcId)} />
-                            <span className="dc-person-name">{employeeName(employees, psdcId)}</span>
-                            <span className="dc-person-role">экономист ОСП</span>
-                          </li>
-                        </ul>
-                      ) : <p className="dc-box-text dc-box-empty">Ответственный не назначен</p>}
-                      {canPsdc && (
-                        <div className="dc-assign">
-                          <FilterDropdown
-                            label=""
-                            searchable
-                            searchPlaceholder="Поиск экономиста…"
-                            allLabel="Не назначен"
-                            icon={<IconUser size={15} />}
-                            value={psdcId || ''}
-                            onChange={(id) => { if ((id || null) !== psdcId) onPsdcAssign(request, id || null) }}
-                            options={psdcOptions}
-                            formatTrigger={() => (psdcId ? 'Сменить или снять' : 'Назначить ответственного')}
-                            triggerTitle="Экономист ОСП — ответственный за согласование ПСДЦ; сохраняется сразу"
-                            className="dc-assign-picker dc-psdc-picker"
-                          />
-                        </div>
-                      )}
-                    </Box>
-                  )}
-
-                  <Box title={isDeleted ? 'Создание и удаление' : 'Создание'}>
-                    <dl className="dc-kv">
-                      <Row label="Заявку создал">{request.created_by_name || '—'}</Row>
-                      <Row label="Создана" className="ui-num">{fmtDateTime(request.created_at)}</Row>
-                      {isDeleted && <Row label="Удалил">{deletion?.name || 'не записано'}</Row>}
-                      {isDeleted && <Row label="Удалена" className="ui-num">{fmtDateTime(request.deleted_at)}</Row>}
-                    </dl>
-                  </Box>
-
-                  <DocCheckLarix requestId={request.id} canEdit={canEdit && !isDeleted} refreshKey={refreshKey} onSaved={markWritten} />
-                </div>
-              </div>
-            </div>
+      )}
+      split
+      talk={hasCardFields ? {
+        service: docCheckTalk, requestId: request.id, comments, onCommentsChange: changeComments, currentUserId, unreadAfter,
+        canWrite: !isDeleted, state: cardState, onRetry: retryCard, chatFiles: hasChatFields, onFilesSent: markFilesChanged,
+        about: { number: requestIdLabel(request), title: cardTitle(request) },
+      } : null}
+      panel={(
+        <DocCheckHistory
+          requestId={request.id} revision={`${refreshKey}:${historyRev}:${wrote}`} cache={historyCache}
+          employees={employees} objects={objects} counterparties={counterparties} tendersById={tendersById}
+        />
+      )}
+      footer={canEdit ? (close) => (
+        <div className="dc-detail-actions">
+          {/* Удалённую не правят и не удаляют снова: вторая запись истории подменила бы, кто её удалил. Вернуть — «Восстановить» в списке. */}
+          {!isDeleted && <button type="button" className="btn-danger-soft" onClick={() => onDelete(request)}>Удалить</button>}
+          {!isDeleted && <button type="button" className="btn-secondary" onClick={() => onEdit(request)}>Изменить</button>}
+          <button type="button" className="btn-primary" onClick={close}>Закрыть</button>
+        </div>
+      ) : null}
+      onClose={() => onClose(filesChanged.current)}
+      returnFocus={returnFocus} guardEntered onEnteredChange={onEnteredChange}
+    >
+      <div className="dc-info">
+        <div className="dc-info-col">
+          {request.notes && (
+            <Box title="Примечание">
+              <p className="dc-box-text">{request.notes}</p>
+            </Box>
           )}
 
-          {tab === 'general' && hasCardFields && (
-            <aside className="dc-general-talk">
-              <DocCheckDiscussion
-                requestId={request.id}
-                comments={comments}
-                onCommentsChange={changeComments}
-                currentUserId={currentUserId}
-                unreadAfter={unreadAfter}
-                canWrite={!isDeleted}
-                state={cardState}
-                onRetry={retryCard}
-                chatFiles={hasChatFields}
-                onFilesSent={markFilesChanged}
-                about={{ number: requestIdLabel(request), title: cardTitle(request) }}
-              />
-            </aside>
-          )}
-
-          {tab === 'history' && (
-            <DocCheckHistory
-              requestId={request.id} revision={`${refreshKey}:${historyRev}:${wrote}`} cache={historyCache}
-              employees={employees} objects={objects} counterparties={counterparties} tendersById={tendersById}
+          <Box title="Документы" className="dc-docs" aside={fileCount}>
+            <dl className="dc-kv">
+              <Row label="Объект">{request.objects?.name || '—'}</Row>
+              <Row label="Контрагент">{counterpartyName}</Row>
+              {/* Тендер заключения договора подряда (20270221, необязательно): ссылка на карточку — у кого есть раздел «Тендеры». */}
+              {hasTenderField && isDpConclusion(request) && (
+                <Row label="Тендер">
+                  {!request.tender_id ? '—'
+                    : canView('tenders') && tendersById?.has(request.tender_id)
+                      ? <Link to={`/tenders/${request.tender_id}`} className="dc-detail-tender">{requestTenderLabel(request.tender_id, tendersById)}</Link>
+                      : requestTenderLabel(request.tender_id, tendersById)}
+                </Row>
+              )}
+              <Row label="Номер">{request.doc_number || '—'}</Row>
+              <Row label="Дата документа" className="ui-num">{fmtDocDate(request.doc_date) || '—'}</Row>
+              {registryDoc?.display_id != null && (
+                <Row label="Реестр" className="dc-detail-registry">
+                  <Link to={`${CONTRACTS_REGISTRY_PATH}?id=${registryDoc.display_id}`} className="dc-detail-mail">
+                    <IconLink size={14} />Открыть в реестре
+                  </Link>
+                  <span className="dc-detail-registry-id">
+                    {registryDoc.record_type === 'dp' ? 'договор' : 'ДС'} · ID {docIdText(registryDoc, registryDoc.root_display_id)}
+                    {registryDoc.record_type === 'dp' ? ` · ${registryDoc.contract_number ? `№ ${registryDoc.contract_number}` : 'без номера'}` : ''}
+                    {registryDoc.deleted_at ? ' · в «Удалённых»' : ''}
+                  </span>
+                </Row>
+              )}
+              {/* Ссылку на письмо при создании больше не вводят (11.11.2026) — строка только у заявок, где она есть. */}
+              {hasCardFields && request.email_link && (
+                <Row label="Письмо">
+                  {mail ? (
+                    <a className="dc-detail-mail" href={mail} target="_blank" rel="noopener noreferrer" title={request.email_link}>
+                      <IconLink size={14} />Открыть письмо
+                    </a>
+                  ) : '—'}
+                </Row>
+              )}
+            </dl>
+            <DocCheckFiles
+              requestId={request.id}
+              canEdit={(canEdit && !isDeleted) || authorFiles}
+              reloadKey={visit}
+              note={authorFiles ? 'Пока заявка в «Новых заявках», файлы можно добавить и удалить. Потом их меняет отдел.' : null}
+              onChange={markFilesChanged}
+              postedChatIds={postedIds}
+              talkReady={hasChatFields && cardState === 'ready'}
+              onCount={setFileCount}
+              canViewContracts={canSeeRegistry}
+              signalUpload={signalUpload}
+              contractIdLabel={registryDoc && registryDoc.id === signalUpload?.contract?.id ? docIdText(registryDoc, registryDoc.root_display_id) : null}
+              onSignalUploaded={setSignalUpload}
             />
+          </Box>
+
+          {hasBoardFields && (
+            <Box title="Срок и метки">
+              <dl className="dc-kv">
+                <Row label="Срок" className={request.due_date ? `ui-num dc-due-text is-${due}` : 'ui-num'}>
+                  {fmtDocDate(request.due_date) || '—'}{due === 'overdue' ? ' · срок прошёл' : ''}
+                </Row>
+                {request.labels?.length > 0 && (
+                  <Row label="Метки" className="dc-card-chips">
+                    {request.labels.map(l => <span key={l} className="dc-chip dc-chip--label">{l}</span>)}
+                  </Row>
+                )}
+              </dl>
+            </Box>
           )}
         </div>
 
-        {canEdit && (
-          <div className="dc-detail-actions">
-            {/* Удалённую не правят и не удаляют снова: вторая запись истории подменила бы, кто её удалил. Вернуть — «Восстановить» в списке. */}
-            {!isDeleted && <button type="button" className="btn-danger-soft" onClick={() => onDelete(request)}>Удалить</button>}
-            {!isDeleted && <button type="button" className="btn-secondary" onClick={() => onEdit(request)}>Изменить</button>}
-            <button type="button" className="btn-primary" onClick={close}>Закрыть</button>
-          </div>
-        )}
+        <div className="dc-info-col">
+          <Box title="Статус">
+            <DocCheckStatusField
+              status={request.status}
+              statuses={statuses}
+              disabled={!canEdit || isDeleted}
+              onChange={(status) => onStatusChange(request, status)}
+            />
+          </Box>
+
+          {hasBoardFields && (
+            <Box title="Исполнители" aside={people.length > 0 ? people.length : null}>
+              {people.length ? (
+                <ul className="dc-detail-people">
+                  {people.map(p => (
+                    <li key={p.key}>
+                      <Avatar id={p.key} name={p.name} />
+                      <span className="dc-person-name">{p.name}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="dc-box-text dc-box-empty">Не назначены</p>}
+              {canAssign && (
+                <div className="dc-assign">
+                  <FilterDropdown
+                    label=""
+                    multiple
+                    searchable
+                    searchPlaceholder="Поиск юриста…"
+                    allLabel="Назначить"
+                    icon={<IconUser size={15} />}
+                    value={shownIds}
+                    onChange={(ids) => onAssign(request, ids)}
+                    options={lawyerOptions}
+                    formatTrigger={() => (people.length ? 'Назначить или снять' : 'Назначить исполнителя')}
+                    triggerTitle="Отметьте юристов ОСП — назначение сохраняется сразу"
+                    className="dc-assign-picker"
+                  />
+                </div>
+              )}
+            </Box>
+          )}
+
+          {hasChatFields && (
+            <Box title="Согласование ПСДЦ" className="dc-psdc">
+              {psdcId ? (
+                <ul className="dc-detail-people">
+                  <li>
+                    <Avatar id={psdcId} name={employeeName(employees, psdcId)} />
+                    <span className="dc-person-name">{employeeName(employees, psdcId)}</span>
+                    <span className="dc-person-role">экономист ОСП</span>
+                  </li>
+                </ul>
+              ) : <p className="dc-box-text dc-box-empty">Ответственный не назначен</p>}
+              {canPsdc && (
+                <div className="dc-assign">
+                  <FilterDropdown
+                    label=""
+                    searchable
+                    searchPlaceholder="Поиск экономиста…"
+                    allLabel="Не назначен"
+                    icon={<IconUser size={15} />}
+                    value={psdcId || ''}
+                    onChange={(id) => { if ((id || null) !== psdcId) onPsdcAssign(request, id || null) }}
+                    options={psdcOptions}
+                    formatTrigger={() => (psdcId ? 'Сменить или снять' : 'Назначить ответственного')}
+                    triggerTitle="Экономист ОСП — ответственный за согласование ПСДЦ; сохраняется сразу"
+                    className="dc-assign-picker dc-psdc-picker"
+                  />
+                </div>
+              )}
+            </Box>
+          )}
+
+          <Box title={isDeleted ? 'Создание и удаление' : 'Создание'}>
+            <dl className="dc-kv">
+              <Row label="Заявку создал">{request.created_by_name || '—'}</Row>
+              <Row label="Создана" className="ui-num">{fmtDateTime(request.created_at)}</Row>
+              {isDeleted && <Row label="Удалил">{deletion?.name || 'не записано'}</Row>}
+              {isDeleted && <Row label="Удалена" className="ui-num">{fmtDateTime(request.deleted_at)}</Row>}
+            </dl>
+          </Box>
+
+          <DocCheckLarix requestId={request.id} canEdit={canEdit && !isDeleted} refreshKey={`${refreshKey}:${visit}`} onSaved={markWritten} />
+        </div>
       </div>
-    </div>
+    </RequestWindow>
   )
 }

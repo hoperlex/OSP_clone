@@ -160,7 +160,12 @@ export default function RequestWindow({
   const overlay = (
     <div
       className="modal-overlay" inert={above.some(w => !w.inner) ? '' : undefined}
-      onMouseDown={e => { if (e.target === e.currentTarget && !document.querySelector(ABOVE) && !store?.get().length) closeQuietly() }}
+      onMouseDown={e => {
+        if (e.target !== e.currentTarget) return
+        // Нажатие на затемнение фокус никуда не уводит — ни из набранного, ни с того, куда его вернуло закрытие.
+        e.preventDefault()
+        if (!document.querySelector(ABOVE) && !store?.get().length) closeQuietly()
+      }}
     >
       <div
         ref={ref} className={`modal dc-detail-modal ${className}`.trim()} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}

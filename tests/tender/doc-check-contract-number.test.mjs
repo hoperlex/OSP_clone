@@ -266,7 +266,7 @@ describe('Заявка на заключение договора подряда
       assert.deepEqual((await patches()).map((p) => [p.doc_type, p.doc_number]), [['conclude_dp', NO(5)]])
 
       await page.keyboard.press('Escape')
-      await page.locator('.dc-detail-modal').waitFor({ state: 'detached' }).catch(() => {})
+      await page.locator('.dc-detail-modal').waitFor({ state: 'detached' })
       await edit(page, 'dcr-3')
       assert.equal(await field(page).inputValue(), NO(5))
       assert.equal(await row(page).getAttribute('data-state'), 'fixed')

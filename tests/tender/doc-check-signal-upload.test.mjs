@@ -521,7 +521,11 @@ describe('Экспорт файла заявки в Signal в браузере',
         assert.ok(b.height >= 39, `${name}: ${b.height}`)
       }
       const overlayZ = await page.evaluate(() => Number(getComputedStyle(document.querySelector('.srd-up-overlay')).zIndex))
-      const modalZ = await page.evaluate(() => Number(getComputedStyle(document.querySelector('.modal-overlay') || document.body).zIndex) || 0)
+      const modalZ = await page.evaluate(() => {
+        const overlay = document.querySelector('.dc-detail-modal')?.closest('.modal-overlay')
+        return overlay ? Number(getComputedStyle(overlay).zIndex) : null
+      })
+      assert.ok(modalZ > 0, `окно заявки найдено: ${modalZ}`)
       assert.ok(overlayZ > modalZ, `окно Signal выше окна заявки: ${overlayZ} > ${modalZ}`)
       await pickFolder(d, ['Альфа', 'Акты'])
       const rowBox = await list(d).locator('tr.sgx-row-file').first().boundingBox()

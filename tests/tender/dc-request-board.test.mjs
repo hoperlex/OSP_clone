@@ -513,6 +513,7 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
       await win(page).waitFor({ state: 'detached' })
       assert.deepEqual(dialogs, [KEPT, GONE])
       await openWindow(page, 'd3')
+      assert.equal(await page.locator('.dcb-window-host .modal-overlay:has(.dcb-window)').count(), 1, 'окно заявки найдено')
       assert.equal(await page.locator('.dcb-window-host .modal-overlay[inert]').count(), 0)
       await page.keyboard.press('Escape')
       await win(page).waitFor({ state: 'detached' })

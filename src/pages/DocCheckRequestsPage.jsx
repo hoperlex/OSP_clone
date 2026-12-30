@@ -5,6 +5,7 @@ import { useRole } from '../contexts/RoleContext'
 import DocCheckBoard from '../components/doccheck/DocCheckBoard'
 import DocCheckFormModal from '../components/doccheck/DocCheckFormModal'
 import DocCheckDetailModal from '../components/doccheck/DocCheckDetailModal'
+import { WindowsAbove } from '../components/requests/WindowsAbove'
 import Avatars from '../components/requests/Avatars'
 import RequestsHeader from '../components/requests/RequestsHeader'
 import DocCheckCardCounts from '../components/doccheck/DocCheckCardCounts'
@@ -166,6 +167,11 @@ export default function DocCheckRequestsPage() {
   // на странице /dp-requests.
   const [showDpRecipients, setShowDpRecipients] = useState(false)
   const [detailId, setDetailId] = useState(null)
+  // Набранное в форме и в окне заявки: о нём спрашивает ссылка на другую заявку.
+  const formEntered = useRef(false)
+  const windowEntered = useRef(false)
+  const setFormEntered = useCallback((on) => { formEntered.current = on }, [])
+  const setWindowEntered = useCallback((on) => { windowEntered.current = on }, [])
   const [detailRefresh, setDetailRefresh] = useState(0)
   // Растёт после каждой записи заявки со страницы и из формы: открытая «История» перечитывается.
   const [historyRev, setHistoryRev] = useState(0)
@@ -601,12 +607,22 @@ export default function DocCheckRequestsPage() {
   const detail = detailId ? withCounts.find(r => r.id === detailId) : null
 
   // Ссылка на заявку — /doc-check-requests?request=<id> (уведомление автору, 11.11.2026): после загрузки заявка открывается,
-  // параметр снимается. Заявки нет или она не видна — просто доска.
+  // параметр снимается. Заявки нет или она не видна — просто доска. Открыта форма или другая заявка: без введённого они
+  // закрываются, с введённым — вопрос; отказ оставляет всё как есть. О сообщении не спрашивает — его черновик сохранён.
   const [searchParams, setSearchParams] = useSearchParams()
   const linkedId = searchParams.get('request')
+  const openedRef = useRef(null)
+  openedRef.current = { detailId, formFor }
   useEffect(() => {
     if (!linkedId || loading) return
-    if (requests.some(r => r.id === linkedId)) setDetailId(linkedId)
+    const { detailId: openId, formFor: form } = openedRef.current
+    if (linkedId !== openId && requests.some(r => r.id === linkedId)) {
+      const typed = (form && formEntered.current) || (openId && windowEntered.current)
+      if (!typed || window.confirm('Закрыть без сохранения?')) {
+        setFormFor(null)
+        setDetailId(linkedId)
+      }
+    }
     setSearchParams(prev => {
       const next = new URLSearchParams(prev)
       next.delete('request')
@@ -630,6 +646,15 @@ export default function DocCheckRequestsPage() {
   // доски нет — и тянуть нечего.
   const boardRef = useRef(null)
   const panFromHead = useCallback((e) => boardRef.current?.panFrom(e), [])
+  // Окно заявки закрыли — фокус туда, откуда её открывают: на карточку доски, строку реестра или карточку на телефоне; нет её
+  // на экране — на доску или на таблицу.
+  const listRef = useRef(null)
+  const returnFocus = useCallback((id) => {
+    if (boardRef.current) { boardRef.current.focusCard(id); return }
+    const list = listRef.current
+    const item = list?.querySelector(`[data-dc-open="${id}"]`)
+    ;(item?.offsetParent ? item : list)?.focus({ preventScroll: true })
+  }, [])
 
   // Нажали на заявку (карточку доски, строку реестра) — переписка и файлы окна читаются уже сейчас, пока кнопку не отпустили
   // (13.11.2026: «окно медленно открывается»). Отметка «готово» и меню карточки окно не открывают — им чтение не нужно.
@@ -645,7 +670,7 @@ export default function DocCheckRequestsPage() {
 
   // Реестр — тем же значением, пока не изменились его данные: окно заявки сотни строк не перерисовывает.
   const listTable = useMemo(() => (isPhone ? (
-      <div className="mcard-list dc-mcards">
+      <div className="mcard-list dc-mcards" ref={listRef} tabIndex={-1}>
         {listRows.map(r => (
           <div
             key={r.id}
@@ -705,7 +730,7 @@ export default function DocCheckRequestsPage() {
         ))}
       </div>
   ) : (
-      <div className="table-container dc-table-wrap">
+      <div className="table-container dc-table-wrap" ref={listRef} tabIndex={-1}>
         <table className="data-table dc-table">
           <thead>
             <tr>
@@ -723,7 +748,7 @@ export default function DocCheckRequestsPage() {
           </thead>
           <tbody>
             {listRows.map(r => (
-              <tr key={r.id} data-dc-open={r.id} onClick={() => setDetailId(r.id)} className={`dc-row${isConclusion(r) ? ' is-dp-conclusion' : ''}`}>
+              <tr key={r.id} data-dc-open={r.id} tabIndex={-1} onClick={() => setDetailId(r.id)} className={`dc-row${isConclusion(r) ? ' is-dp-conclusion' : ''}`}>
                 {hasNumbers && <td className="dc-col-id ui-num">{r.request_number ?? '—'}</td>}
                 <td>
                   <div className="dc-row-title">{cardTitle(r)}</div>
@@ -918,59 +943,65 @@ export default function DocCheckRequestsPage() {
         listTable
       )}
 
-      {formFor && (
-        <DocCheckFormModal
-          request={formFor.request}
-          status={formFor.status}
-          objects={objects}
-          counterpartyOptions={counterpartyOptions}
-          employees={employees}
-          labelSuggestions={allLabels}
-          hasBoardFields={hasBoardFields}
-          hasCardFields={hasCardFields}
-          canEditCreated={isAdmin || isSuperAdmin}
-          creatorOnly={createOnly}
-          ownObjects={scopeIds.length ? (objectsState === 'loading' ? null : objects) : undefined}
-          ownObjectsFailed={objectsState === 'failed'}
-          hasTenderField={hasTenderField}
-          tenders={tenders}
-          tendersFailed={tendersFailed}
-          onSave={handleSave}
-          onClose={() => setFormFor(null)}
-        />
-      )}
-
       {showDpRecipients && <DpRecipientsModal roleLabels={roleLabels} onClose={() => setShowDpRecipients(false)} />}
 
-      {detail && (
-        <DocCheckDetailModal
-          key={detail.id}
-          request={detail}
-          employees={employees}
-          objects={objects}
-          counterparties={counterparties}
-          canEdit={canEditSection}
-          canCreateOwn={createOnly}
-          hasBoardFields={hasBoardFields}
-          hasCardFields={hasCardFields}
-          hasChatFields={hasChatFields}
-          hasTenderField={hasTenderField}
-          tendersById={tendersById}
-          currentUserId={myId}
-          deletion={deletions?.get(detail.id) || null}
-          refreshKey={detailRefresh}
-          historyRev={historyRev}
-          onCardCounts={handleCardCounts}
-          talkReadMark={readMarkOf(talkReads, detail.id)}
-          onTalkSeen={handleTalkSeen}
-          onStatusChange={(r, status) => moveTo(r, status)}
-          onAssign={handleAssign}
-          onPsdcAssign={handlePsdcAssign}
-          onEdit={(r) => { setDetailId(null); setFormFor({ request: r }) }}
-          onDelete={handleDelete}
-          onClose={closeDetail}
-        />
-      )}
+      {/* Окно заявки и форма поверх него — в одном списке окон (components/requests/windowsAbove.js); форма — после окна. */}
+      <WindowsAbove>
+        {detail && (
+          <DocCheckDetailModal
+            key={detail.id}
+            request={detail}
+            employees={employees}
+            objects={objects}
+            counterparties={counterparties}
+            canEdit={canEditSection}
+            canCreateOwn={createOnly}
+            hasBoardFields={hasBoardFields}
+            hasCardFields={hasCardFields}
+            hasChatFields={hasChatFields}
+            hasTenderField={hasTenderField}
+            tendersById={tendersById}
+            currentUserId={myId}
+            deletion={deletions?.get(detail.id) || null}
+            refreshKey={detailRefresh}
+            historyRev={historyRev}
+            onCardCounts={handleCardCounts}
+            talkReadMark={readMarkOf(talkReads, detail.id)}
+            onTalkSeen={handleTalkSeen}
+            onStatusChange={(r, status) => moveTo(r, status)}
+            onAssign={handleAssign}
+            onPsdcAssign={handlePsdcAssign}
+            onEdit={(r) => setFormFor({ request: r })}
+            onDelete={handleDelete}
+            onClose={closeDetail}
+            returnFocus={returnFocus}
+            onEnteredChange={setWindowEntered}
+          />
+        )}
+
+        {formFor && (
+          <DocCheckFormModal
+            request={formFor.request}
+            status={formFor.status}
+            objects={objects}
+            counterpartyOptions={counterpartyOptions}
+            employees={employees}
+            labelSuggestions={allLabels}
+            hasBoardFields={hasBoardFields}
+            hasCardFields={hasCardFields}
+            canEditCreated={isAdmin || isSuperAdmin}
+            creatorOnly={createOnly}
+            ownObjects={scopeIds.length ? (objectsState === 'loading' ? null : objects) : undefined}
+            ownObjectsFailed={objectsState === 'failed'}
+            hasTenderField={hasTenderField}
+            tenders={tenders}
+            tendersFailed={tendersFailed}
+            onSave={handleSave}
+            onClose={() => setFormFor(null)}
+            onEnteredChange={setFormEntered}
+          />
+        )}
+      </WindowsAbove>
     </div>
   )
 }

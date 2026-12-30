@@ -189,8 +189,9 @@ describe('Черновик сообщения: окно заявки на про
       await win(v).getByRole('button', { name: 'Изменить' }).click()
       const form = v.page.locator('.dc-form-modal')
       await form.waitFor()
+      // Форма — поверх окна: окно с набранным остаётся под ней.
       await form.locator('.modal-close').click()
-      await open(v, 'dcr-4')
+      await form.waitFor({ state: 'detached' })
       await assertDraft(v, 'Не дописано', ['Акт.pdf'])
       assert.deepEqual(v.dialogs, [])
     })
