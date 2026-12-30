@@ -41,7 +41,7 @@ describe('Заявка на заключение договора подряда
     page.on('console', (msg) => { if (msg.type() === 'error' && !/Failed to load resource/.test(msg.text())) errors.push(msg.text()) })
     page.on('dialog', async (d) => { dialogs.push(d.message()); await (page.__answer === false ? d.dismiss() : d.accept()) })
     await page.goto(`${stand.url}?route=${route}&docCheck=1&latency=0&contractNumbering=${mode}${extra}`)
-    await page.locator('.dc-board, .cr-dp-add').first().waitFor({ timeout: 120000 })
+    await page.locator('.sh-board, .cr-dp-add').first().waitFor({ timeout: 120000 })
     return { page, errors, dialogs, close: () => context.close().catch(() => {}) }
   }
   const form = (page) => page.locator('.dc-form-modal')
