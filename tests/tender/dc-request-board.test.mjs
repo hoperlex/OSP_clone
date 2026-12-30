@@ -954,17 +954,32 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
 
   // ── Завершённые, «Удалённые», длинные списки ──────────────────────────────
 
-  it('«Завершено»: первые 20, «Показать ещё», «Скрыть «Завершено»» запоминается', async () => {
+  // Полоса свёрнутой колонки и то, что о свёрнутых записал браузер.
+  const strip = (page, value) => page.locator(`.dcb-board > .sh-board__column.is-collapsed[data-column="${value}"]`)
+  const collapse = (page, label) => page.getByRole('button', { name: `Свернуть колонку «${label}»`, exact: true }).click()
+  const storedChoice = page => page.evaluate(() => ['dcRequests:boardHideDone', 'dcRequests:boardCollapsed', 'dcRequests:view']
+    .map(key => JSON.parse(localStorage.getItem(key))))
+  const visible = (page, value) => column(page, value).locator('.sh-board__item:not([hidden])').count()
+
+  it('«Завершено»: первые 20, «Показать ещё»; колонка сворачивается в полосу, и это переживает обновление страницы', async () => {
     await run(`${FULL}&dcDone=25`, {}, async ({ page }) => {
       assert.equal((await ids(page, 'completed')).length, 20)
       assert.equal(await shownCount(page, 'completed'), 27)
       await column(page, 'completed').locator('.sh-board__more').click()
       assert.equal((await ids(page, 'completed')).length, 27)
-      await page.getByRole('button', { name: /^Скрыть «Завершено» \(27\)/ }).click()
-      assert.equal(await column(page, 'completed').count(), 0)
+      assert.equal(await page.getByRole('button', { name: /^Скрыть «Завершено»/ }).count(), 0, 'прежней кнопки нет')
+      await collapse(page, 'Завершено')
+      await strip(page, 'completed').waitFor()
+      assert.equal(await strip(page, 'completed').locator('.dc-card').count(), 0)
+      assert.equal(await shownCount(page, 'completed'), 27, 'число — на полосе')
+      assert.deepEqual(await storedChoice(page), [null, { 'stage:completed': true }, null])
       await page.reload()
       await card(page, 'd3').waitFor()
-      assert.equal(await column(page, 'completed').count(), 0)
+      await strip(page, 'completed').locator('.sh-board__expand').click()
+      assert.equal((await ids(page, 'completed')).length, 20)
+      await page.reload()
+      await card(page, 'd4').waitFor()
+      assert.equal(await strip(page, 'completed').count(), 0, 'развёрнутая помнится так же')
     })
   })
 
@@ -980,7 +995,8 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
       assert.ok(seconds(moved) < seconds(above) && seconds(moved) > seconds(below))
       await drag(page, 'd3', card(page, 'd4'), { at: 0.75 })
       await settle(page)
-      assert.deepEqual(await ids(page, 'completed'), [...all.slice(1, 20), 'd4'])
+      // Пришедшая из другой колонки не пропадает за порцией: показана одной карточкой больше.
+      assert.deepEqual(await ids(page, 'completed'), [...all.slice(1, 20), 'd4', 'd3'])
       ;[moved, above, below] = await Promise.all(['d3', 'd4', 'd5'].map(id => row(page, id)))
       assert.equal(moved.status, 'completed')
       assert.ok(seconds(moved) < seconds(above) && seconds(moved) > seconds(below), 'ниже d4, выше непоказанной d5')
@@ -1034,8 +1050,11 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
         await markRender(page)
       } })
       await page.locator('.dcb-board.is-waiting').waitFor()
+      // Колонка показывает первые двадцать: на место унесённой поднялась следующая — она строится заново.
+      const rose = (await ids(page, 'in_work')).filter(id => !list.includes(id))
+      assert.equal(rose.length, 1)
       let seen = await redrawn(page)
-      assert.deepEqual(seen.cards, [list[2]], 'начало переноса')
+      assert.deepEqual(seen.cards.sort(), [list[2], ...rose].sort(), 'начало переноса')
       touched(seen.columns, ['in_work', 'check_result'])
       await markRender(page)
       await release(page)
@@ -1063,13 +1082,113 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
     })
   })
 
-  it('ссылка из карточки контрагента: вид тот же, «Завершено» показано, выбор не переписан', async () => {
+  it('ссылка из карточки контрагента: заявки дальше двадцатой видны, свёрнутое «Завершено» раскрыто на это открытие, выбор не переписан', async () => {
     const init = () => { if (!localStorage.getItem('dcRequests:boardHideDone')) localStorage.setItem('dcRequests:boardHideDone', 'true') }
-    await run(`${FULL}&dcMany=8`, { route: '/dc-requests?counterparty=cp-2', init }, async ({ page }) => {
-      await column(page, 'completed').waitFor()
-      assert.equal(await page.locator('.dcb-board .dc-card').count(), 2, 'только «Подрядчик 02»')
-      assert.equal(await page.evaluate(() => localStorage.getItem('dcRequests:boardHideDone')), 'true')
-      assert.equal(await page.evaluate(() => localStorage.getItem('dcRequests:view')), null)
+    // Без ссылки: кто скрывал «Завершено» прежней кнопкой, видит полосу, а четвёртая по счёту «Подрядчика 02» — дальше двадцатой.
+    await run(`${FULL}&dcMany=30`, { init }, async ({ page }) => {
+      await strip(page, 'completed').waitFor()
+      await card(page, 'm30').waitFor()
+      assert.equal(await card(page, 'm4').count(), 0)
+    })
+    await run(`${FULL}&dcMany=30`, { route: '/dc-requests?counterparty=cp-2', init }, async ({ page }) => {
+      await column(page, 'completed').locator('.sh-board__head').waitFor()
+      assert.equal(await strip(page, 'completed').count(), 0)
+      await card(page, 'm4').waitFor()
+      assert.equal(await page.locator('.dcb-board .dc-card').count(), 7, 'только «Подрядчик 02»')
+      assert.deepEqual(await storedChoice(page), [true, null, null])
+      // Пишется только колонка, на которой нажали: раскрытое переходом «Завершено» в выбор не попадает.
+      await setButton(page, 'Статус СТО').click()
+      await collapse(page, 'Не требуется')
+      await strip(page, 'not_required').waitFor()
+      assert.deepEqual(await storedChoice(page), [true, { 'sto:not_required': true }, null])
+      await setButton(page, 'Этап').click()
+      await column(page, 'completed').locator('.sh-board__head').waitFor()
+      // Ушли из раздела и вернулись уже без ссылки — снова полоса.
+      await revisit(page)
+      await strip(page, 'completed').waitFor()
+    })
+  })
+
+  it('поиск находит заявку дальше двадцатой; сброс поиска снова оставляет первые двадцать', async () => {
+    await run(`${FULL}&dcMany=30`, {}, async ({ page }) => {
+      await card(page, 'm30').waitFor()
+      assert.equal(await card(page, 'm1').count(), 0)
+      await page.locator('.dc-search').fill('ДС-m1')
+      await card(page, 'm1').waitFor()
+      await page.locator('.dc-search').fill('')
+      await card(page, 'm30').waitFor()
+      assert.equal(await card(page, 'm1').count(), 0)
+      assert.equal(await visible(page, 'in_work'), 20)
+      assert.equal(await shownCount(page, 'in_work'), 31)
+    })
+  })
+
+  it('пока карточку несут — и в колонке по дате тоже — показаны те же двадцать и одна заглушка', async () => {
+    await run(`${FULL}&dcMany=30&dcDone=25`, { width: 1920 }, async ({ page }) => {
+      assert.deepEqual([await visible(page, 'in_work'), await visible(page, 'completed')], [20, 20])
+      const carried = async (value) => {
+        await column(page, value).locator('.sh-board__slot').waitFor()
+        assert.equal(await column(page, value).locator('.sh-board__slot').count(), 1)
+        assert.equal(await visible(page, value), 20, value)
+      }
+      await drag(page, 'd2', card(page, 'm30'), { drop: false })
+      await carried('in_work')
+      await page.keyboard.press('Escape')
+      await page.mouse.up()
+      await column(page, 'completed').locator('.sh-board__sort').click()
+      assert.equal(await column(page, 'completed').locator('.sh-board__sort').getAttribute('data-sort'), 'newest')
+      await drag(page, 'd2', column(page, 'completed').locator('.sh-board__body'), { at: 0.5, drop: false })
+      await carried('completed')
+      await clearWrites(page)
+      await page.mouse.up()
+      await settle(page)
+      assert.deepEqual((await writes(page)).map(w => Object.keys(w.patch).sort()), [['status', 'updated_at']])
+      // d2 новее всех «done»: по дате она среди первых, колонка показывает те же двадцать.
+      assert.equal((await ids(page, 'completed')).includes('d2'), true)
+      assert.deepEqual([(await ids(page, 'completed')).length, await shownCount(page, 'completed')], [20, 28])
+    })
+  })
+
+  it('бросок под последнюю карточку ставит в конец колонки, на свёрнутую полосу — меняет только статус', async () => {
+    await run(`${FULL}&dcMany=2&dcDone=3`, { width: 1920 }, async ({ page }) => {
+      // m1 — новее d2: сама встала бы над ней.
+      await patchDb(page, 'm1', { created_at: new Date().toISOString() })
+      await revisit(page)
+      await drag(page, 'm1', card(page, 'd2'), { at: 0.9 })
+      await settle(page)
+      assert.deepEqual(await ids(page, 'check_result'), ['d2', 'm1'])
+      const seconds = r => r.board_order_stage ?? new Date(r.created_at).getTime() / 1000
+      const [moved, above] = await Promise.all(['m1', 'd2'].map(id => row(page, id)))
+      assert.ok(seconds(moved) < seconds(above), 'место ниже d2 записано')
+      await collapse(page, 'Завершено')
+      await strip(page, 'completed').waitFor()
+      await clearWrites(page)
+      await drag(page, 'm2', strip(page, 'completed'), { at: 0.5 })
+      await settle(page)
+      assert.deepEqual((await writes(page)).map(w => Object.keys(w.patch).sort()), [['status', 'updated_at']])
+      assert.equal((await row(page, 'm2')).status, 'completed')
+      assert.equal(await strip(page, 'completed').count(), 1, 'колонка осталась свёрнутой')
+      assert.equal(await shownCount(page, 'completed'), 6)
+    })
+  })
+
+  it('в StrictMode доска переносит мышью и из меню, сворачивает колонку и показывает ещё', async () => {
+    await run(`${FULL}&dcMany=25&strict=1`, { width: 1920 }, async ({ page }) => {
+      await drag(page, 'm25', card(page, 'd2'))
+      await settle(page)
+      assert.deepEqual(await ids(page, 'check_result'), ['m25', 'd2'])
+      await menuMove(page, 'm25', 'В работе')
+      await settle(page)
+      assert.equal((await row(page, 'm25')).status, 'in_work')
+      assert.equal(await focusedCard(page), 'm25')
+      await collapse(page, 'Завершено')
+      await strip(page, 'completed').locator('.sh-board__expand').click()
+      await column(page, 'completed').locator('.sh-board__head').waitFor()
+      await column(page, 'in_work').locator('.sh-board__more').click()
+      assert.equal(await visible(page, 'in_work'), await shownCount(page, 'in_work'))
+      await openWindow(page, 'm1')
+      await closeWindow(page)
+      assert.equal(await focusedCard(page), 'm1')
     })
   })
 

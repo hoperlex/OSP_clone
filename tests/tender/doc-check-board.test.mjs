@@ -1067,7 +1067,8 @@ describe('«Заявки на проверку ДП/ДС» в браузере',
   })
 
   it('перенос не перерисовывает доску: пока несут — ни одной карточки, после броска — только сдвинутые', async () => {
-    const context = await browser.newContext({ locale: 'ru-RU', viewport: { width: 1700, height: 950 } })
+    // Широкий экран: все колонки по 19rem видны разом, и карточку несут через доску без автопрокрутки.
+    const context = await browser.newContext({ locale: 'ru-RU', viewport: { width: 2800, height: 950 } })
     const page = await context.newPage()
     try {
       await page.addInitScript(() => {
@@ -1103,9 +1104,109 @@ describe('«Заявки на проверку ДП/ДС» в браузере',
       assert.equal(await page.evaluate(() => window.__cardRenders), 0, 'пока несут — карточки не перерисованы')
       await page.mouse.up()
       await column(page, 'accounting').locator('.dc-card[data-id="dcr-1"]').waitFor()
-      assert.ok(await page.evaluate(() => window.__cardRenders) <= 2, 'после броска — только перенесённая')
+      const renders = await page.evaluate(() => window.__cardRenders)
+      // Не меньше одного: иначе ноль «пока несут» ничего бы не значил — счётчик не видит карточек.
+      assert.ok(renders >= 1 && renders <= 2, `после броска — перенесённая и поднявшаяся на её место: ${renders}`)
     } finally {
       await context.close().catch(() => {})
+    }
+  })
+
+  // Показанные карточки колонки: первые двадцать, несомую не считая.
+  const shownIn = (page, status) => column(page, status).locator('.sh-board__item:not([hidden]) > .dc-card')
+    .evaluateAll((els) => els.map((el) => el.dataset.id))
+  // Все колонки разом на экране: «Завершено» — последняя.
+  const WIDE = { viewport: { width: 2800, height: 950 } }
+
+  it('в колонке первые двадцать и «Показать ещё»; поиск и ссылка находят заявку дальше двадцатой', async () => {
+    const { page, errors, close } = await openPage('&docCheckMany=200', WIDE)
+    try {
+      const total = (await counts(page)).done
+      assert.ok(total > 40, `в «Завершено» ${total}`)
+      assert.equal((await shownIn(page, 'done')).length, 20)
+      const far = column(page, 'done').locator('.dc-card[data-id="dcr-many-3"]')
+      assert.equal(await far.count(), 0)
+      await column(page, 'done').locator('.sh-board__more').click()
+      assert.equal((await shownIn(page, 'done')).length, 40)
+      assert.equal((await counts(page)).done, total)
+      await page.locator('.dc-search').fill('Подрядчик 3 / ДС № 3')
+      await far.waitFor()
+      assert.equal((await counts(page)).done, 1)
+      assert.deepEqual(errors, [])
+    } finally {
+      await close()
+    }
+    const linked = await openPage('&docCheckMany=200', { route: '/doc-check-requests?request=dcr-many-3' })
+    try {
+      const modal = linked.page.locator('.dc-detail-modal')
+      await modal.waitFor()
+      // Окно именно этой заявки: в нём её примечание.
+      await linked.page.waitForFunction(() => [...document.querySelectorAll('.dc-detail-modal textarea, .dc-detail-modal input')]
+        .map((el) => el.value).concat(document.querySelector('.dc-detail-modal').innerText)
+        .some((text) => /Подрядчик 3 \/ ДС № 3(?!\d)/.test(text)))
+      assert.equal((await shownIn(linked.page, 'done')).includes('dcr-many-3'), false, 'на доске она дальше двадцатой')
+      assert.deepEqual(linked.errors, [])
+    } finally {
+      await linked.close()
+    }
+  })
+
+  it('пока карточку несут — и в колонке по дате — показаны те же двадцать; брошенная под последнюю показанную видна двадцать первой', async () => {
+    const { page, errors, close } = await openPage('&docCheckMany=200', WIDE)
+    try {
+      const body = column(page, 'done').locator('.sh-board__body')
+      const sort = column(page, 'done').locator('.sh-board__sort')
+      const carried = async () => {
+        await press(page, 'new', 'dcr-1')
+        const b = await body.boundingBox()
+        await page.mouse.move(b.x + 60, b.y + 200, { steps: 5 })
+        await column(page, 'done').locator('.sh-board__slot').waitFor()
+        assert.equal(await column(page, 'done').locator('.sh-board__slot').count(), 1)
+        assert.equal((await shownIn(page, 'done')).length, 20)
+        await page.keyboard.press('Escape')
+        await page.mouse.up()
+      }
+      await carried()
+      await sort.click()
+      assert.equal(await sort.getAttribute('data-sort'), 'newest')
+      await carried()
+      await sort.click()
+      await sort.click()
+      assert.equal(await sort.getAttribute('data-sort'), 'manual')
+
+      const before = await shownIn(page, 'done')
+      await body.evaluate((el) => { el.scrollTop = el.scrollHeight })
+      await press(page, 'new', 'dcr-1')
+      const more = await column(page, 'done').locator('.sh-board__more').boundingBox()
+      await page.mouse.move(more.x + more.width / 2, more.y + more.height / 2, { steps: 8 })
+      await page.waitForTimeout(80)
+      await page.mouse.up()
+      await column(page, 'done').locator('.dc-card[data-id="dcr-1"]').waitFor()
+      assert.deepEqual(await shownIn(page, 'done'), [...before, 'dcr-1'])
+      await page.waitForFunction(() => window.__fakeDb.doc_check_requests.find((r) => r.id === 'dcr-1').status === 'done')
+      assert.deepEqual(errors, [])
+    } finally {
+      await close()
+    }
+  })
+
+  it('в StrictMode доска переносит мышью и из меню, сворачивает колонку и помнит это', async () => {
+    const { page, errors, close } = await openPage('&strict=1', WIDE)
+    try {
+      await column(page, 'new').locator('.dc-card[data-id="dcr-1"]').dragTo(column(page, 'signal').locator('.sh-board__body'))
+      await page.waitForFunction(() => window.__fakeDb.doc_check_requests.find((r) => r.id === 'dcr-1').status === 'signal')
+      await column(page, 'signal').locator('.dc-card[data-id="dcr-1"] .dc-card-more').click()
+      await page.locator('.sh-action-menu__item.has-mark', { hasText: 'Загрузка в 1С' }).click()
+      await column(page, 'accounting').locator('.dc-card[data-id="dcr-1"]').waitFor()
+      await page.waitForFunction(() => document.activeElement.closest('.dc-card')?.dataset.id === 'dcr-1')
+      await page.getByRole('button', { name: 'Свернуть колонку «Отмена заявки»' }).click()
+      await strip(page, 'cancelled').waitFor()
+      assert.deepEqual(await stored(page), ['true', null])
+      await strip(page, 'cancelled').locator('.sh-board__expand').click()
+      await column(page, 'cancelled').locator('.sh-board__head').waitFor()
+      assert.deepEqual(errors, [])
+    } finally {
+      await close()
     }
   })
 
