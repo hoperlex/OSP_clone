@@ -11,6 +11,7 @@ import { RequestDocChip, RequestDocs } from '../components/requestDocs'
 import DcRequestDocsModal from '../components/DcRequestDocsModal'
 import DocCheckMdPreview from '../components/doccheck/DocCheckMdPreview'
 import FilterDropdown from '../components/FilterDropdown'
+import StatusField from '../components/requests/StatusField'
 import VorDivisionChip from '../components/VorDivisionChip'
 import VorDivisionFilter from '../components/VorDivisionFilter'
 import IconTile from '../components/IconTile'
@@ -3358,20 +3359,12 @@ function DcRequestsPage() {
     const status = req.status || 'in_work'
     const canStage = canChangeStatus(status)
     const canSto = canEditDc || isStoUser
-    // Статус набора: выбор с цветной точкой его колонки, без права — только текст.
+    // Статус набора: список колонок его доски с цветом (тот же вид, что в окне ДП/ДС), без права — только текст.
     const statusField = (key, editable, onChange) => {
       const target = BOARD_SETS[key]
       const col = columnOf(target, req)
-      const face = <span className="dcb-stage" style={{ '--dcs': col.color }}>{col.label}</span>
-      if (!editable) return face
-      return (
-        <WrapSelect
-          faceClassName="dcr-material-select dcb-face" label={face} value={col.value} aria-label={target.label} disabled={statusBusy(key, req.id)}
-          onChange={e => onChange(e.target.value)}
-        >
-          {target.columns.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
-        </WrapSelect>
-      )
+      if (!editable) return <span className="dcb-stage" style={{ '--dcs': col.color }}>{col.label}</span>
+      return <StatusField inline name={target.label} value={col.value} options={target.columns} disabled={statusBusy(key, req.id)} onChange={onChange} />
     }
     return (
       <DcRequestWindow

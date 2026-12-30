@@ -66,6 +66,12 @@ describe('Окно «Заявки на ДС»: вкладки и «Расчёт�
     await win(page).waitFor({ state: 'detached' })
   }
   const events = page => win(page).locator('.audit-item')
+  // Статусы в окне — общее поле со списком (StatusField): кнопка названа «<набор>: <значение>».
+  const fieldAt = (scope, name) => scope.locator(`.dc-status-field button.fdrop-trigger[aria-label^="${name}: "]`)
+  const pickStatus = async (scope, name, option) => {
+    await fieldAt(scope, name).click()
+    await scope.page().locator('.fdrop-panel').getByRole('option', { name: option, exact: true }).click()
+  }
   const calc = page => win(page).locator('.dc-box').filter({ has: page.locator('.dc-box-head', { hasText: 'Расчётная часть' }) })
   const line = (scope, label) => scope.locator('.dc-row-kv').filter({ has: scope.page().locator('dt', { hasText: new RegExp(`^${label}$`) }) }).locator('dd')
   const field = modal => modal.getByRole('textbox', { name: 'Новое сообщение' })
@@ -416,7 +422,7 @@ describe('Окно «Заявки на ДС»: вкладки и «Расчёт�
       await tab(page, 'ОКС').click()
       assert.match(await line(modal.locator('.dcb-oks'), 'Статус').innerText(), /Юристов Юрий Юрьевич · \d\d\.\d\d\.\d{4}/)
       assert.equal(await modal.locator('.dcb-oks .dcr-resp-fdrop').count(), 1)
-      await modal.locator('select[aria-label="Статус ОКС"]').selectOption('accepted')
+      await pickStatus(modal, 'Статус ОКС', 'Принято в работу (будет подаваться)')
       await page.waitForFunction(() => window.__fakeDb.dc_requests.find(r => r.id === 'd2').submission_check === 'accepted')
       const comment = modal.locator('.dcr-sub-comment')
       await comment.fill('Срок подачи — 20.01')
@@ -450,7 +456,7 @@ describe('Окно «Заявки на ДС»: вкладки и «Расчёт�
       assert.equal(await block.locator('.dc-box-aside').innerText(), 'руб. с НДС 22%')
       assert.equal(await block.locator('.dca-input').count(), 5)
       assert.equal(await block.locator('.dca-delta').count() > 0, true)
-      assert.equal(await line(block, 'Статус СТО').locator('select[aria-label="Статус СТО"]').count(), 1)
+      assert.equal(await fieldAt(line(block, 'Статус СТО'), 'Статус СТО').count(), 1)
       assert.equal(await line(block, 'Ответственный СТО').count(), 1)
       assert.match(await line(block, 'Итог проверки').locator('.dcr-verdict-badge').innerText(), /С замечаниями\s+\d\d\.\d\d\.\d{4}/)
       const main = modal.locator('.dc-box').filter({ has: page.locator('.dc-box-head', { hasText: /^Заявка$/ }) })
@@ -474,7 +480,7 @@ describe('Окно «Заявки на ДС»: вкладки и «Расчёт�
       await agreed.focus()
       await agreed.fill('650000')
       await agreed.blur()
-      await block.locator('select[aria-label="Статус СТО"]').selectOption('in_progress')
+      await pickStatus(block, 'Статус СТО', 'В работе')
       await page.waitForFunction(() => {
         const r = window.__fakeDb.dc_requests.find(x => x.id === 'd2')
         return r.amount_after === 650000 && r.sto_status === 'in_progress'
@@ -502,7 +508,7 @@ describe('Окно «Заявки на ДС»: вкладки и «Расчёт�
       await open(page, 'd1')
       const block = calc(page)
       assert.equal(await block.locator('.dca-input').count(), 0)
-      assert.equal(await block.locator('select[aria-label="Статус СТО"]').count(), 1)
+      assert.equal(await fieldAt(block, 'Статус СТО').count(), 1)
       assert.equal(await block.getByRole('button', { name: '+ Итог проверки' }).count(), 0)
     })
     // Без колонок СТО в блоке — суммы и итог.

@@ -123,6 +123,13 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
   const viewButton = (page, name) => page.getByRole('group', { name: 'Вид' }).getByRole('button', { name, exact: true })
   const setButton = (page, name) => page.locator('.dcb-by').getByRole('button', { name, exact: true })
   const win = page => page.locator('.dcb-window')
+  // Статусы в окне — общее поле со списком (StatusField): кнопка названа «<набор>: <значение>».
+  const fieldAt = (page, name, state = '') => win(page).locator(`.dc-status-field button.fdrop-trigger[aria-label^="${name}: "]${state}`)
+  const fieldValue = async (page, name) => (await fieldAt(page, name).getAttribute('aria-label')).slice(name.length + 2)
+  const pickStatus = async (page, name, option) => {
+    await fieldAt(page, name).click()
+    await page.locator('.fdrop-panel').getByRole('option', { name: option, exact: true }).click()
+  }
   const openWindow = async (page, id) => {
     await card(page, id).locator('.dc-card-title').click()
     await win(page).waitFor()
@@ -846,7 +853,7 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
       await openWindow(page, 'm1')
       await win(page).getByRole('tab', { name: 'ОКС' }).click()
       assert.match(await win(page).innerText(), /Анисимова/)
-      assert.equal(await win(page).locator('select[aria-label="Этап"]').count(), 0)
+      assert.equal(await fieldAt(page, 'Этап').count(), 0)
       assert.equal(await win(page).getByRole('button', { name: 'Изменить', exact: true }).count(), 0)
     })
   })
@@ -859,7 +866,7 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
       assert.equal(await page.getByRole('menuitem', { name: 'Изменить' }).count(), 0)
       await page.keyboard.press('Escape')
       await openWindow(page, 'd2')
-      assert.equal(await win(page).locator('select, textarea, .dcr-doc-add, .dcr-doc-chip-del').count(), 0)
+      assert.equal(await win(page).locator('select, textarea, .dc-status-field, .dcr-doc-add, .dcr-doc-chip-del').count(), 0)
     })
   })
 
@@ -869,16 +876,16 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
     await run(`${FULL}&dcMany=2`, {}, async ({ page }) => {
       await openWindow(page, 'm2')
       await holdWrites(page)
-      await win(page).locator('select[aria-label="Этап"]').selectOption('completed')
-      assert.equal(await win(page).locator('select[aria-label="Этап"]').isDisabled(), true)
-      assert.equal(await win(page).locator('select[aria-label="Статус СТО"]').isDisabled(), false, 'СТО этапу не мешает')
-      await win(page).locator('select[aria-label="Статус СТО"]').selectOption('in_progress')
+      await pickStatus(page, 'Этап', 'Завершено')
+      assert.equal(await fieldAt(page, 'Этап').isDisabled(), true)
+      assert.equal(await fieldAt(page, 'Статус СТО').isDisabled(), false, 'СТО этапу не мешает')
+      await pickStatus(page, 'Статус СТО', 'В работе')
       await release(page)
       await page.waitForFunction(() => {
         const r = window.__fakeDb.dc_requests.find(x => x.id === 'm2')
         return r.status === 'completed' && r.sto_status === 'in_progress'
       })
-      await win(page).locator('select[aria-label="Этап"]:not(:disabled)').waitFor()
+      await fieldAt(page, 'Этап', ':not(:disabled)').waitFor()
       const list = await writes(page)
       assert.deepEqual(list.map(w => Object.keys(w.patch).sort()), [['status', 'updated_at'], ['sto_status', 'updated_at']])
       // Из поля суммы Escape окно не закрывает, с закрытого списка — закрывает.
@@ -886,7 +893,7 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
       await page.keyboard.press('Escape')
       await page.waitForTimeout(100)
       assert.equal(await win(page).count(), 1)
-      await win(page).locator('select[aria-label="Этап"]').focus()
+      await fieldAt(page, 'Этап').focus()
       await page.keyboard.press('Escape')
       await win(page).waitFor({ state: 'detached' })
       assert.equal(await page.evaluate(() => document.activeElement.closest('.dc-card')?.dataset.id), 'm2')
@@ -937,7 +944,7 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
         const gate = new Promise((resolve) => { window.__release = resolve })
         window.__fakeHold = ({ table, op, patch }) => (table === 'dc_requests' && op === 'update' && patch.submission_check ? { wait: gate } : {})
       })
-      await win(page).locator('select[aria-label="Статус ОКС"]').selectOption('incomplete')
+      await pickStatus(page, 'Статус ОКС', 'Неполный комплект')
       const comment = win(page).locator('.dcr-sub-comment')
       await comment.fill('Срок подачи — 20.01')
       await comment.blur()
@@ -945,10 +952,10 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
       // Ответ на смену статуса несёт комментарий, каким он был в базе до правки.
       await page.evaluate(() => { window.__fakeDb.dc_requests.find(r => r.id === 'd3').submission_comment = 'из старого ответа' })
       await release(page)
-      await win(page).locator('select[aria-label="Статус ОКС"]:not(:disabled)').waitFor()
+      await fieldAt(page, 'Статус ОКС', ':not(:disabled)').waitFor()
       await page.waitForTimeout(200)
       assert.equal(await comment.inputValue(), 'Срок подачи — 20.01')
-      assert.equal(await win(page).locator('select[aria-label="Статус ОКС"]').inputValue(), 'incomplete')
+      assert.equal(await fieldValue(page, 'Статус ОКС'), 'Неполный комплект')
     })
   })
 
@@ -1347,9 +1354,9 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
       await drag(page, 'd3', card(page, 'm1'))
       await page.locator('.dcb-board.is-waiting').waitFor()
       await openWindow(page, 'm2')
-      await win(page).locator('select[aria-label="Этап"]').selectOption('completed')
+      await pickStatus(page, 'Этап', 'Завершено')
       await page.waitForFunction(() => window.__fakeDb.dc_requests.find(r => r.id === 'm2').status === 'completed')
-      await win(page).locator('select[aria-label="Этап"]:not(:disabled)').waitFor()
+      await fieldAt(page, 'Этап', ':not(:disabled)').waitFor()
       const placed = (await row(page, 'm2')).board_order_stage
       assert.ok(placed > 1e8, String(placed))
       await release(page)
@@ -1373,8 +1380,8 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
       await drag(page, 'd3', card(page, 'm1'))
       await page.waitForFunction(() => window.__held)
       await openWindow(page, 'm2')
-      await win(page).locator('select[aria-label="Этап"]').selectOption('completed')
-      await win(page).locator('select[aria-label="Этап"]:not(:disabled)').waitFor()
+      await pickStatus(page, 'Этап', 'Завершено')
+      await fieldAt(page, 'Этап', ':not(:disabled)').waitFor()
       await closeWindow(page)
       assert.equal((await ids(page, 'completed'))[0], 'm2')
       // Стенд применяет запись после ожидания, сервер же записал место до переноса: условие записи снова выполняется.
@@ -1421,7 +1428,7 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
     await run(`${FULL}&dcMany=2`, {}, async ({ page, dialogs }) => {
       await openWindow(page, 'm2')
       await holdWrites(page)
-      await win(page).locator('select[aria-label="Этап"]').selectOption('completed')
+      await pickStatus(page, 'Этап', 'Завершено')
       await closeWindow(page)
       await menuMove(page, 'm2', 'Итог проверки')
       await page.waitForTimeout(100)
@@ -1434,9 +1441,9 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
   it('две смены одного поля подряд при медленной «Истории»: выбор выключен, пока пишется вторая', async () => {
     await run(`${FULL}&dcMany=2&dcSubResp=1&asRole=udorojanie&asUser=ud-2`, {}, async ({ page }) => {
       await openWindow(page, 'm2')
-      for (const [label, first, second] of [['Этап', 'completed', 'in_work'], ['Статус СТО', 'in_progress', 'completed'], ['Статус ОКС', 'incomplete', 'accepted']]) {
+      for (const [label, first, second] of [['Этап', 'Завершено', 'В работе'], ['Статус СТО', 'В работе', 'Завершено'], ['Статус ОКС', 'Неполный комплект', 'Принято в работу (будет подаваться)']]) {
         await win(page).getByRole('tab', { name: label === 'Статус ОКС' ? 'ОКС' : 'Общая' }).click()
-        const select = win(page).locator(`select[aria-label="${label}"]`)
+        const select = fieldAt(page, label)
         await page.evaluate(() => {
           const audit = new Promise((resolve) => { window.__audit = resolve })
           const update = new Promise((resolve) => { window.__release = resolve })
@@ -1446,15 +1453,15 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
             return table === 'dc_requests' && op === 'update' && window.__holdUpdate ? { wait: update } : {}
           }
         })
-        await select.selectOption(first)
-        await page.waitForFunction(() => !document.querySelector('.dcb-window select:disabled'))
+        await pickStatus(page, label, first)
+        await page.waitForFunction(() => !document.querySelector('.dcb-window .dc-status-field button:disabled'))
         await page.evaluate(() => { window.__holdUpdate = true })
-        await select.selectOption(second)
+        await pickStatus(page, label, second)
         await page.evaluate(() => window.__audit())
         await page.waitForTimeout(200)
         assert.equal(await select.isDisabled(), true, label)
         await release(page)
-        await page.waitForFunction(() => !document.querySelector('.dcb-window select:disabled'))
+        await page.waitForFunction(() => !document.querySelector('.dcb-window .dc-status-field button:disabled'))
       }
     })
   })
@@ -1535,10 +1542,10 @@ describe('Доска «Заявок на ДС»', { skip: !launch && 'Нет Chr
       assert.equal(await focusedCard(page), 'm1')
       await page.keyboard.press('Enter')
       await win(page).waitFor()
-      await win(page).locator('select[aria-label="Этап"]').focus()
-      await win(page).locator('select[aria-label="Этап"]').selectOption('completed')
+      await fieldAt(page, 'Этап').focus()
+      await pickStatus(page, 'Этап', 'Завершено')
       await page.waitForFunction(() => window.__fakeDb.dc_requests.find(r => r.id === 'm1').status === 'completed')
-      await win(page).locator('select[aria-label="Этап"]:not(:disabled)').waitFor()
+      await fieldAt(page, 'Этап', ':not(:disabled)').waitFor()
       await page.waitForTimeout(150)
       assert.equal(await inWindow(page), true)
       await page.keyboard.press('Tab')
