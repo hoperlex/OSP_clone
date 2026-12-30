@@ -193,14 +193,14 @@
      Даём ленту с прокруткой и фиксируем ширину колонки. */
   /* .task-board не перечислен намеренно: на телефоне доска задач не рендерится
      вовсе (TasksPage: effectiveView = isPhone ? 'list' : view). */
-  .kanban-board, .dc-board {
+  .kanban-board {
     display: flex !important;
     flex-wrap: nowrap;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     scroll-snap-type: x proximity;
   }
-  .kanban-board > *, .dc-board > * {
+  .kanban-board > * {
     flex: 0 0 82vw;
     max-width: 82vw;
     scroll-snap-align: start;

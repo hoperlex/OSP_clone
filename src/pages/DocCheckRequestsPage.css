@@ -137,140 +137,13 @@
 .dc-note { border-style: solid; border-color: color-mix(in srgb, var(--warning-color) 45%, var(--border-color)); }
 .dc-mode-banner { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; border-style: solid; }
 
-/* ── Доска ──────────────────────────────────────────────────────────────── */
-/* Девять колонок в ряд на экран не влезают — прокручиваем по горизонтали, а не сжимаем карточки до
-   нечитаемого состояния (мышью — тянуть за любое место, boardGestures.js; полоса внизу остаётся тонкой и показывает, где
-   доска). Колонка прокручивается сама, шапка колонки стоит. На компьютере страница не выше окна: см. конец раздела. */
-.dc-board {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-  overflow-x: auto;
-  padding: 0.375rem 0.5rem 0.25rem;
-  scrollbar-width: thin;
-}
+/* ── Шапка над доской ───────────────────────────────────────────────────── */
+/* Сама доска — общая (shared/ui/board). Шапка страницы тоже двигает её (11.11.2026): свободное место — «рука», у кнопок и
+   полей — свой курсор. */
 @media (pointer: fine) {
-  .dc-board { cursor: grab; user-select: none; }
-  .dc-board.is-panning { scroll-snap-type: none; }
-  /* Шапка над доской тоже двигает её (11.11.2026): свободное место — «рука», у кнопок и полей — свой курсор. */
   .doc-check-page.is-board > .dc-head, .doc-check-page.is-board > .dc-toolbar { cursor: grab; user-select: none; }
   .doc-check-page.is-board > :is(.dc-head, .dc-toolbar) :where(button, a, label, .fdrop) { cursor: pointer; }
   .doc-check-page.is-board > :is(.dc-head, .dc-toolbar) :where(input, textarea) { cursor: text; user-select: text; }
-}
-/* Шторка на время жеста: курсор и никаких :hover под указателем. */
-.dc-board > .dc-gesture-veil, .dc-gesture-veil { position: fixed; inset: 0; z-index: 1390; max-width: none; cursor: grabbing; }
-.dc-column {
-  flex: 0 0 16rem;
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100vh - 15rem);
-  min-height: 8rem;
-  border: 1px solid var(--border-color);
-  border-top: 3px solid var(--dcs, var(--text-tertiary));
-  border-radius: 8px;
-  background: var(--bg-tertiary);
-}
-[data-theme='dark'] .dc-column { background: color-mix(in srgb, var(--bg-primary) 70%, var(--bg-secondary)); }
-.dc-column.is-over {
-  border-color: var(--primary-color);
-  border-top-color: var(--dcs, var(--primary-color));
-  background: color-mix(in srgb, var(--primary-color) 9%, var(--bg-tertiary));
-}
-
-.dc-column-head { padding: 0.1875rem 0.375rem 0.1875rem 0.5rem; }
-/* Название — одной строкой, все карточки начинаются вровень; длинное — целиком в подсказке. */
-.dc-column-top { display: flex; align-items: center; gap: 0.25rem; }
-.dc-column-title {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  font-size: var(--ui-th);
-  line-height: var(--ui-th-lh);
-  font-weight: var(--ui-semibold);
-  color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.dc-column-count {
-  flex-shrink: 0;
-  font-size: var(--ui-hint);
-  line-height: var(--ui-hint-lh);
-  font-weight: var(--ui-medium);
-  font-variant-numeric: tabular-nums;
-  color: var(--text-tertiary);
-}
-.dc-column-add { color: var(--ui-link); font-size: 1.125rem; line-height: 1; font-weight: var(--ui-medium); }
-
-/* Свёрнутая колонка («Отмена заявки», «Нет визы ИВ»): узкая полоса той же высоты, что соседние. Вся полоса — кнопка
-   «Развернуть»: значок, число заявок и название столбиком — две голые полосы различались бы одним цветом. Цвет статуса — в
-   верхней черте и лёгкой заливке. */
-.dc-column.is-collapsed {
-  flex: 0 0 2.25rem;
-  align-self: stretch;
-  background: color-mix(in srgb, var(--dcs) 10%, var(--bg-tertiary));
-}
-[data-theme='dark'] .dc-column.is-collapsed { background: color-mix(in srgb, var(--dcs) 12%, var(--bg-secondary)); }
-.dc-column.is-collapsed.is-over { background: color-mix(in srgb, var(--primary-color) 22%, var(--bg-tertiary)); box-shadow: inset 0 0 0 1px var(--primary-color); }
-.dc-column-expand {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.25rem;
-  width: 100%;
-  min-height: 0;
-  padding: 0.1875rem 0 0.5rem;
-  border: 0;
-  border-radius: 0 0 7px 7px;
-  background: none;
-  color: var(--text-tertiary);
-  cursor: pointer;
-}
-.dc-column-expand:hover { background: var(--hover-bg); color: var(--text-primary); }
-/* Обводка фокуса — внутри полосы: снаружи её обрезала бы прокрутка доски. */
-.ui-work.ui-work .dc-column-expand:focus-visible { outline-offset: -2px; }
-.dc-column-expand-icon {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  border: 1px solid transparent;
-  border-radius: 6px;
-}
-.dc-column-expand:hover .dc-column-expand-icon { border-color: var(--border-color); background: var(--bg-secondary); }
-.dc-column-vtitle {
-  min-height: 0;
-  margin-top: 0.25rem;
-  overflow: hidden;
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
-  font-size: var(--ui-th);
-  line-height: var(--ui-th-lh);
-  font-weight: var(--ui-semibold);
-  color: var(--text-primary);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.dc-column-body {
-  flex: 1;
-  min-height: 3rem;
-  overflow-y: auto;
-  padding: 0.125rem 0.375rem 0.375rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.3125rem;
-  scrollbar-width: thin;
-}
-.dc-column-empty {
-  margin: 0;
-  padding: 0.75rem 0;
-  text-align: center;
-  font-size: var(--ui-hint);
-  color: var(--text-tertiary);
 }
 
 /* ── Карточка ───────────────────────────────────────────────────────────── */
@@ -288,27 +161,6 @@
 .dc-card { content-visibility: auto; contain-intrinsic-size: auto 4rem; }
 @media (pointer: fine) { .dc-card.is-movable { cursor: grab; } }
 .dc-card:hover { border-color: var(--border-color-dark); box-shadow: 0 2px 8px rgba(15, 23, 42, 0.1); }
-/* Перетаскивание: за указателем едет копия карточки, заглушка той же высоты показывает, куда она встанет. Копия — в доске
-   (там действуют переменные раздела), fixed не обрезается её прокруткой. */
-.dc-drag-ghost {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: 1400;
-  margin: 0;
-  pointer-events: none;
-  content-visibility: visible;
-  will-change: transform;
-  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.32);
-}
-.dc-card-slot {
-  flex: none;
-  height: var(--dc-slot-h, 4rem);
-  box-sizing: border-box;
-  border: 1.5px dashed var(--primary-color);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--primary-color) 10%, transparent);
-}
 /* Срок прошёл, заявка не завершена — красная рамка. */
 .dc-card.is-overdue { border-color: var(--danger-color); box-shadow: 0 0 0 1px var(--danger-color); }
 
@@ -788,18 +640,6 @@ span.dc-file-md { cursor: progress; }
   color: var(--danger-color);
 }
 
-/* Порядок карточек колонки (кнопка в шапке, сразу за названием): по дате — заметно, свой порядок — тихим значком.
-   Название сжимается до многоточия, кнопка не уезжает; счётчик и остальные кнопки — у правого края. */
-.dc-column-top > .dc-column-title { flex: 0 1 auto; }
-.dc-column-top > .dc-sort-btn { margin-right: auto; }
-.dc-sort-btn { width: auto; min-width: 1.5rem; gap: 0.1875rem; padding: 0 0.25rem; }
-.dc-sort-btn.is-by-date {
-  border-color: color-mix(in srgb, var(--ui-link) 35%, transparent);
-  background: color-mix(in srgb, var(--ui-link) 8%, transparent);
-  color: var(--ui-link);
-}
-.dc-sort-btn-text { font-size: var(--ui-hint); line-height: 1; font-weight: var(--ui-medium); white-space: nowrap; }
-
 /* На компьютере раздел вплотную к меню, без полей вокруг (раньше 2rem + 1,25rem слева), а доска — на всю высоту окна: своей
    прокрутки у страницы нет, полоса доски всегда на экране, бросить можно в любое место колонки, а не только на карточку.
    На телефоне .main-content оставляет место под полосой меню, и страница прокручивается целиком. */
@@ -813,8 +653,6 @@ span.dc-file-md { cursor: progress; }
   }
   .main-content > .doc-check-page.is-board { height: 100%; }
   .doc-check-page.is-board > * { flex: none; }
-  .doc-check-page.is-board > .dc-board { flex: 1 1 0; min-height: 0; align-items: stretch; }
-  .doc-check-page.is-board .dc-column { min-height: 0; max-height: none; }
 }
 
 @media (max-width: 640px) {
@@ -845,8 +683,6 @@ span.dc-file-md { cursor: progress; }
   .dc-mcard .dc-status-chip { flex: none; white-space: nowrap; }
   .dc-mcard .mcard-foot:empty { display: none; }
   .dc-mcard .dc-restore { min-height: 2.25rem; }
-  .dc-board { padding: 0.75rem; scroll-snap-type: x mandatory; }
-  .dc-column { flex-basis: 85vw; max-height: none; scroll-snap-align: start; }
   .dc-table-wrap, .dc-empty, .dc-error, .dc-note, .dc-mode-banner { margin-left: 0.75rem; margin-right: 0.75rem; }
   /* Окно — на весь экран, разделы — столбцом. */
   .doc-check-page .dc-detail-modal { width: 100%; height: 100%; border-radius: 0; }
