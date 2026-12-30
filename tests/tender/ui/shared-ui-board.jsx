@@ -118,6 +118,8 @@ const FLAGS = [
   ['pair', 'только две колонки', false],
   ['caption', 'подписи карточек другие', false],
   ['noTitle', 'название не помечено', false],
+  ['pageRules', 'стили страницы после доски', false],
+  ['uiWork', 'внутри раздела .ui-work', false],
   ['mounted', 'доска на странице', true],
 ]
 const STYLES = `
@@ -133,6 +135,8 @@ const STYLES = `
 .demo-window { position: fixed; inset: 0; z-index: 1350; display: flex; align-items: center; justify-content: center; gap: 0.5rem; flex-wrap: wrap;
   background: rgba(15, 23, 42, 0.45); }
 .demo-board__head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.5rem; }
+/* Как у настоящей страницы-колонки (.doc-check-page.is-board > *): тот же вес и позже стилей доски. */
+.demo-frame.is-page > * { flex: none; }
 `
 
 export default function BoardDemo() {
@@ -214,7 +218,10 @@ export default function BoardDemo() {
         <button type="button" data-demo="boardKey" onClick={() => setBoardKey((k) => (k === 'a' ? 'b' : 'a'))}>Набор колонок: {boardKey}</button>
       </header>
       {flags.mounted && (
-        <div data-demo="frame" style={{ display: 'flex', flexDirection: 'column', height: flags.fill ? '40rem' : 'auto' }}>
+        <div
+          data-demo="frame" className={['demo-frame', flags.pageRules && 'is-page', flags.uiWork && 'ui-work'].filter(Boolean).join(' ')}
+          style={{ display: 'flex', flexDirection: 'column', height: flags.fill ? '40rem' : 'auto' }}
+        >
           <Board
             ref={ref}
             label="Доска стенда"

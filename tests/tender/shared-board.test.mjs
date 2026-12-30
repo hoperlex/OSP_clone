@@ -595,6 +595,20 @@ describe('Доска src/shared/ui/board на стенде /__shared-ui', { skip
     assert.equal(await focused(page), 'название 1')
   }))
 
+  it('обводка фокуса и внутри раздела .ui-work своя: у доски и полосы внутрь, у кнопок на 1px', () => open(async (page) => {
+    await flag(page, 'uiWork', true)
+    for (const [selector, offset] of [
+      ['.sh-board', '-2px'], ['.sh-board__expand', '-2px'],
+      ['[data-column="work"] .sh-board__collapse', '1px'], ['[data-column="queue"] .sh-board__more', '1px'],
+    ]) {
+      // :focus-visible — только после клавиатуры.
+      await page.keyboard.press('Tab')
+      const el = page.locator(selector)
+      await el.focus()
+      assert.deepEqual(await el.evaluate((x) => [x.matches(':focus-visible'), getComputedStyle(x).outlineOffset]), [true, offset], selector)
+    }
+  }))
+
   it('обращения страницы: focusCard и isDragging', () => open(async (page) => {
     const focusCard = (id) => page.evaluate((value) => window.__boardDemo.board().focusCard(value), id)
     await focusCard(7)
@@ -685,6 +699,14 @@ describe('Доска src/shared/ui/board на стенде /__shared-ui', { skip
       }, { viewport: { width, height: 900 } })
     }
   })
+
+  it('fill не отменяют стили страницы: доска по высоте рамки, бросок в пустой низ колонки проходит', () => open(async (page) => {
+    await flag(page, 'fill', true)
+    await flag(page, 'pageRules', true)
+    assert.equal(await board(page).evaluate((el) => Math.round(el.getBoundingClientRect().height)), 640)
+    await drag(page, 1, column(page, 'work'), 0.96)
+    assert.deepEqual(await drops(page), [{ id: 1, column: 'work', place: 'end', seen: 'первая' }])
+  }))
 
   it('fill: доска на всю высоту рамки; без него колонки не выше окна', () => open(async (page) => {
     const height = (sel) => page.locator(sel).evaluate((el) => Math.round(el.getBoundingClientRect().height))
