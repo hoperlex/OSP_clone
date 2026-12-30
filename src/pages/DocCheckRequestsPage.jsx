@@ -167,6 +167,8 @@ export default function DocCheckRequestsPage() {
   const [showDpRecipients, setShowDpRecipients] = useState(false)
   const [detailId, setDetailId] = useState(null)
   const [detailRefresh, setDetailRefresh] = useState(0)
+  // Растёт после каждой записи заявки со страницы и из формы: открытая «История» перечитывается.
+  const [historyRev, setHistoryRev] = useState(0)
 
   useEffect(() => { writeStored(VIEW_KEY, view) }, [view])
 
@@ -360,6 +362,7 @@ export default function DocCheckRequestsPage() {
       return false
     }
     for (const ev of events) await logEvent(request.id, ev)
+    setHistoryRev(n => n + 1)
     return true
   }, [fetchRequests, logEvent])
 
@@ -956,6 +959,7 @@ export default function DocCheckRequestsPage() {
           currentUserId={myId}
           deletion={deletions?.get(detail.id) || null}
           refreshKey={detailRefresh}
+          historyRev={historyRev}
           onCardCounts={handleCardCounts}
           talkReadMark={readMarkOf(talkReads, detail.id)}
           onTalkSeen={handleTalkSeen}

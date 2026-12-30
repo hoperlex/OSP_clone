@@ -65,7 +65,7 @@ describe('Окно «Заявки на ДС»: вкладки и «Расчёт�
     await win(page).locator('.modal-close').click()
     await win(page).waitFor({ state: 'detached' })
   }
-  const events = page => win(page).locator('.audit-item')
+  const events = page => win(page).locator('.dc-history li')
   // Статусы в окне — общее поле со списком (StatusField): кнопка названа «<набор>: <значение>».
   const fieldAt = (scope, name) => scope.locator(`.dc-status-field button.fdrop-trigger[aria-label^="${name}: "]`)
   const pickStatus = async (scope, name, option) => {
@@ -325,7 +325,7 @@ describe('Окно «Заявки на ДС»: вкладки и «Расчёт�
       const { page } = view
       const modal = await open(page, 'd1')
       await tab(page, 'История').click()
-      await modal.getByText('Записей нет.').waitFor()
+      await modal.getByText('Изменений пока нет').waitFor()
       await tab(page, 'Общая').click()
       const amount = modal.locator('.dca-input').first()
       // Сначала фокус: в нём поле показывает «сырое» число, и fill заменяет его целиком.
@@ -358,7 +358,7 @@ describe('Окно «Заявки на ДС»: вкладки и «Расчёт�
       await type('190000')
       await tab(page, 'История').click()
       await events(page).nth(1).waitFor()
-      view.expected = /Ошибка загрузки истории заявки/
+      view.expected = /Не удалось загрузить историю заявки/
       const failed = page.waitForEvent('console', m => view.expected.test(m.text()))
       await page.evaluate(() => {
         window.__fakeHold = ({ table }) => (table === 'dc_request_audit_log' ? { error: { message: 'нет связи' } } : {})
@@ -374,24 +374,24 @@ describe('Окно «Заявки на ДС»: вкладки и «Расчёт�
   it('«История»: «Загрузка…», сбой первого чтения с «Повторить» — в окне заявки и в отдельном окне реестра', async () => {
     await run(FULL, {}, async (view) => {
       const { page } = view
-      view.expected = /Ошибка загрузки истории заявки/
+      view.expected = /Не удалось загрузить историю заявки/
       await page.evaluate(() => {
         const gate = new Promise((resolve) => { window.__release = resolve })
         window.__fakeHold = ({ table }) => (table === 'dc_request_audit_log' ? { wait: gate } : {})
       })
       const modal = await openHistoryFromMenu(page, 'd4')
-      await modal.getByText('Загрузка...').waitFor()
+      await modal.getByText('Загрузка…').waitFor()
       await page.evaluate(() => { window.__fakeHold = null; window.__release() })
       await events(page).first().waitFor()
       const inWindow = await events(page).allInnerTexts()
       await close(page)
 
       await page.evaluate(() => { window.__fakeHold = ({ table }) => (table === 'dc_request_audit_log' ? { error: { message: 'нет связи' } } : {}) })
-      // Сбой первого чтения — не «Записей нет»; «Повторить» читает заново.
+      // Сбой первого чтения — не «Изменений пока нет»; «Повторить» читает заново.
       const retried = async (scope) => {
         await scope.getByText('Не удалось загрузить.').waitFor()
-        assert.equal(await scope.getByText('Записей нет.').count(), 0)
-        assert.equal(await scope.locator('.loading').count(), 0)
+        assert.equal(await scope.getByText('Изменений пока нет').count(), 0)
+        assert.equal(await scope.getByText('Загрузка…').count(), 0)
         // Кнопка — ссылкой, как в обсуждении, а не голой кнопкой браузера.
         const look = await scope.getByRole('button', { name: 'Повторить' }).evaluate((el) => {
           const s = getComputedStyle(el)
@@ -400,8 +400,8 @@ describe('Окно «Заявки на ДС»: вкладки и «Расчёт�
         assert.deepEqual(look, ['none', 'underline'])
         await page.evaluate(() => { window.__fakeHold = null })
         await scope.getByRole('button', { name: 'Повторить' }).click()
-        await scope.locator('.audit-item').first().waitFor()
-        assert.deepEqual(await scope.locator('.audit-item').allInnerTexts(), inWindow)
+        await scope.locator('.dc-history li').first().waitFor()
+        assert.deepEqual(await scope.locator('.dc-history li').allInnerTexts(), inWindow)
       }
       await openHistoryFromMenu(page, 'd4')
       await retried(modal)
@@ -570,7 +570,7 @@ describe('Окно «Заявки на ДС»: вкладки и «Расчёт�
       }, 'безпробелов'.repeat(60))
       await revisit(page)
       const modal = await open(page, 'd2')
-      for (const [name, content] of [['ОКС', '.dcb-oks'], ['История', '.audit-item']]) {
+      for (const [name, content] of [['ОКС', '.dcb-oks'], ['История', '.dc-history li']]) {
         await tab(page, name).click()
         await modal.locator(content).first().waitFor()
         const body = modal.locator('.dc-detail-body:not([hidden])')
@@ -656,7 +656,7 @@ describe('Окно «Заявки на ДС»: вкладки и «Расчёт�
       const modal = await open(page, 'd2')
       const sideways = () => modal.locator('.dc-detail-body:not([hidden])').evaluate((el) => {
         const edge = el.getBoundingClientRect().right
-        const out = [...el.querySelectorAll('.dc-box, .dc-box *, .audit-item')].filter(n => n.offsetParent && n.getBoundingClientRect().right > edge + 1)
+        const out = [...el.querySelectorAll('.dc-box, .dc-box *, .dc-history li, .dc-history li *')].filter(n => n.offsetParent && n.getBoundingClientRect().right > edge + 1)
         return [el.scrollWidth - el.clientWidth, out.length]
       })
       for (const name of ['Общая', 'ОКС', 'История']) {
@@ -675,7 +675,7 @@ describe('Окно «Заявки на ДС»: вкладки и «Расчёт�
       const first = await size()
       assert.equal(first[0], 1056)
       await tab(page, 'История').click()
-      await modal.getByText('Записей нет.').waitFor()
+      await modal.getByText('Изменений пока нет').waitFor()
       assert.deepEqual(await size(), first)
       assert.equal(await modal.locator('.dc-talk').count(), 0)
     })

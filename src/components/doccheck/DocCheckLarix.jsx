@@ -4,7 +4,7 @@ import { IconCheck, IconClose, IconPencil, IconPlus, IconTrash } from '../icons/
 
 // Блок «Larix» карточки заявки: одна строка со ссылкой, правится прямо здесь (миграция 20270416). Читает и пишет свою колонку
 // сам: без миграции блока нет, остальная карточка работает.
-export default function DocCheckLarix({ requestId, canEdit, refreshKey }) {
+export default function DocCheckLarix({ requestId, canEdit, refreshKey, onSaved }) {
   const [url, setUrl] = useState(undefined) // undefined — не прочитано или колонки нет
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState(false)
@@ -34,6 +34,7 @@ export default function DocCheckLarix({ requestId, canEdit, refreshKey }) {
     setUrl(value)
     setDraft('')
     setEditing(false)
+    onSaved?.()
   }
   const submit = () => { if (!busy && draft.trim()) save(draft.trim()) }
   // Ссылка кликабельна всегда: без «http(s)://» — дописываем https (другая схема, в том числе javascript:, не исполнится).

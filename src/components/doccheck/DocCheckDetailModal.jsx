@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { db, signal } from '../../api'
-import { fetchAllRows } from '../../utils/fetchAllRows'
 import { counterpartyLabeler } from '../../utils/counterpartyIdentity'
 import FilterDropdown from '../FilterDropdown'
 import { Tabs, tabPanelProps } from '../../shared/ui/tabs'
@@ -12,6 +11,7 @@ import DocCheckFiles from './DocCheckFiles'
 import DocCheckLarix from './DocCheckLarix'
 import DocCheckAiAnalysis from './DocCheckAiAnalysis'
 import DocCheckStatusField from './DocCheckStatusField'
+import DocCheckHistory from './DocCheckHistory'
 import { Avatar } from '../requests/Avatars'
 import { IconLink } from '../icons/ActionIcons'
 import { IconUser } from '../icons/ToolbarIcons'
@@ -19,21 +19,15 @@ import { assigneePeople, employeeName } from '../../services/employees'
 import { docCheckTalk, fetchRequestAuthor, takePrefetched } from '../../services/docCheckCard'
 import { safeHttpUrl } from '../../utils/publicTenders'
 import {
-  DOC_CHECK_COLOR_LABEL,
-  DOC_CHECK_PRIORITY_LABEL,
   DOC_CHECK_STATUS_CLASS,
   DOC_CHECK_STATUS_LABEL,
-  DOC_TYPE_OPTION,
   DOC_TYPE_TITLE,
-  FIELD_LABEL,
   assigneeStaffOptions,
   availableStatuses,
   cardTitle,
   dueState,
   fmtDocDate,
   fmtDocDateTime as fmtDateTime,
-  fileCategoryLabel,
-  formatBytes,
   isDpConclusion,
   postedChatFileIds,
   psdcStaffOptions,
@@ -75,58 +69,10 @@ import { docIdText } from '../../utils/contractDocId'
 // назначает право правки раздела (юрист ОСП) — сразу, без формы, как исполнителей. Историю заявки пишет база: файлы — кто
 // прикрепил, открепил, переименовал, перенёс; файл, брошенный мимо частей окна, браузер не открывает вместо заявки.
 
-const EVENT_LABEL = {
-  created: 'Заявка создана',
-  status_changed: 'Смена статуса',
-  field_updated: 'Изменение поля',
-  soft_deleted: 'Заявка удалена',
-  restored: 'Заявка восстановлена',
-  archived: 'Заявка в архиве',
-  unarchived: 'Заявка возвращена из архива',
-  file_attached: 'Файл прикреплён',
-  file_removed: 'Файл откреплён',
-  file_renamed: 'Файл переименован',
-  file_moved: 'Файл перенесён',
-  file_replaced: 'Файл заменён',
-  // Заявка внесена в «Реестр по договорам» (20270225, «Проверки ДП/ДС» — 20270228); текст с ID документа пишет база.
-  contract_created: 'Внесена в реестр',
-  // Не внесена: дубль, нет договора для ДС, отказ базы — причину пишет база (20270228).
-  registry_skipped: 'Не внесена в реестр',
-  // Контрагента заявки сменили, а документ реестра остался с прежним — причину пишет база (20270419).
-  registry_party_kept: 'Контрагент в реестре не сменился',
-}
-const FILE_EVENTS = new Set(['file_attached', 'file_removed', 'file_renamed', 'file_moved', 'file_replaced'])
-
 const TABS = [
   { key: 'general', label: 'Общая' },
   { key: 'history', label: 'История' },
 ]
-
-// Строка истории о файле: что и где (описание пишет база), размер — если он есть.
-function fileHistoryText(h) {
-  const file = h.new_value || h.old_value || {}
-  const size = h.event_type === 'file_attached' || h.event_type === 'file_removed' ? formatBytes(file.size_bytes) : ''
-  const text = h.description || [fileCategoryLabel(file.category), file.file_name].filter(Boolean).join(': ')
-  return size ? `${text} · ${size}` : text
-}
-
-// Значение поля в истории — словами, а не кодом базы. Приоритет и цвет страница больше не показывает и не пишет (18.11.2026),
-// но прежние записи истории о них остаются — читаются словами.
-function historyValue(field, value, ctx) {
-  if (value == null || value === '' || (Array.isArray(value) && !value.length)) return '—'
-  if (field === 'assignee_ids') return value.map(id => employeeName(ctx.employees, id)).join(', ')
-  if (field === 'psdc_responsible_id') return employeeName(ctx.employees, value)
-  if (field === 'labels' || field === 'manual_assignees') return value.join(', ')
-  if (field === 'priority') return DOC_CHECK_PRIORITY_LABEL[value] || value
-  if (field === 'color') return DOC_CHECK_COLOR_LABEL[value] || value
-  if (field === 'doc_type') return DOC_TYPE_OPTION[value] || value
-  if (field === 'due_date' || field === 'doc_date') return fmtDocDate(value) || value
-  if (field === 'created_at') return fmtDateTime(value) || value
-  if (field === 'object_id') return ctx.objects.get(value) || 'объект удалён'
-  if (field === 'counterparty_id') return ctx.counterparties.get(value) || 'контрагент удалён'
-  if (field === 'tender_id') return requestTenderLabel(value, ctx.tenders)
-  return String(value)
-}
 
 // Раздел окна: заголовок полосой и содержимое. Разделы отделены друг от друга рамкой.
 function Box({ title, aside, className = '', children }) {
@@ -151,7 +97,7 @@ function Row({ label, className, children }) {
 export default function DocCheckDetailModal({
   request, employees, objects, counterparties, canEdit, canCreateOwn = false, hasBoardFields, hasCardFields, hasChatFields = false, currentUserId, deletion,
   hasTenderField = false, tendersById = null,
-  refreshKey, onStatusChange, onAssign, onPsdcAssign, onEdit, onDelete, onClose, onCardCounts,
+  refreshKey, historyRev = 0, onStatusChange, onAssign, onPsdcAssign, onEdit, onDelete, onClose, onCardCounts,
   talkReadMark = Number.POSITIVE_INFINITY, onTalkSeen,
 }) {
   const { canView, role, isAdmin, isSuperAdmin } = useRole()
@@ -159,9 +105,14 @@ export default function DocCheckDetailModal({
   const canAi = isAdmin || isSuperAdmin || role === 'lawyer'
   const [tab, setTab] = useState('general')
   const tabId = useId()
+  // Записи из самого окна (файлы, ссылка Larix) — «История» перечитывается и после них.
+  const [wrote, setWrote] = useState(0)
+  const markWritten = useCallback(() => setWrote(n => n + 1), [])
   // Файлы меняли — после закрытия окна перечитать, сколько их у заявки (скрепка на карточке доски).
   const filesChanged = useRef(false)
-  const markFilesChanged = useCallback(() => { filesChanged.current = true }, [])
+  const markFilesChanged = useCallback(() => { filesChanged.current = true; markWritten() }, [markWritten])
+  // Прочитанная история переживает уход с вкладки: пока читается заново — прежний список.
+  const historyCache = useRef(null)
 
   // Автор своей заявки в «Новых» (право создания без права правки) меняет её файлы. Чья заявка — спрашиваем у базы: на доске
   // автора нет. Не узнали (нет колонки, сбой) — только просмотр, как раньше. Заявку взяли в работу при открытом окне — база
@@ -177,9 +128,6 @@ export default function DocCheckDetailModal({
     return () => { cancelled = true }
   }, [authorCandidate, request.id])
   const authorFiles = authorCandidate && authorId === currentUserId
-  const [history, setHistory] = useState([])
-  const [historyLoaded, setHistoryLoaded] = useState(false)
-
   // Документ «Реестра по договорам» из этой заявки (contracts.doc_check_request_id: «Заключение ДП» — 20270225, «Проверка ДП/ДС» —
   // 20270228) — для «Открыть в реестре» (решение пользователя 24.11.2026). Читает только право «Договоры» — шлюз остальным договоры
   // не отдаёт. Документ появляется и после правки заявки (база вносит её, пока заявка в «Новых»), поэтому — заново при правке.
@@ -231,34 +179,8 @@ export default function DocCheckDetailModal({
     onClose(filesChanged.current)
   }
 
-  // История — при каждом переходе на свою вкладку (и при возврате на вкладку браузера): её пишет база (20270216), и сделанное
-  // в окне — файлы, исполнители, ответственный за ПСДЦ — видно сразу. Пока читается — прежний список. Постранично: потолок
-  // 1000 строк на ответ.
-  useEffect(() => {
-    if (tab !== 'history') return undefined
-    let cancelled = false
-    fetchAllRows((from, to) => db
-      .from('doc_check_request_audit_log')
-      .select('*')
-      .eq('request_id', request.id)
-      .order('changed_at', { ascending: false })
-      .order('id', { ascending: true })
-      .range(from, to))
-      .then(rows => { if (!cancelled) setHistory(rows) })
-      .catch(err => console.warn('Не удалось загрузить историю заявки:', err.message))
-      .finally(() => { if (!cancelled) setHistoryLoaded(true) })
-    return () => { cancelled = true }
-  }, [tab, request.id, refreshKey])
-
   // Одноимённые компании — с ИНН.
   const cpLabel = useMemo(() => counterpartyLabeler(counterparties), [counterparties])
-  // Контрагентов — тысячи: собираем только для вкладки истории, и один раз.
-  const ctx = useMemo(() => (tab !== 'history' ? null : {
-    employees,
-    objects: new Map(objects.map(o => [o.id, o.name])),
-    counterparties: new Map(counterparties.map(c => [c.id, cpLabel(c)])),
-    tenders: tendersById,
-  }), [tab, employees, objects, counterparties, tendersById, cpLabel])
   const cp = counterparties.find(c => c.id === request.counterparty_id)
   const counterpartyName = cp ? cpLabel(cp) : (request.counterparties?.name || '—')
   const due = dueState(request)
@@ -475,7 +397,7 @@ export default function DocCheckDetailModal({
                     </dl>
                   </Box>
 
-                  <DocCheckLarix requestId={request.id} canEdit={canEdit && !isDeleted} refreshKey={refreshKey} />
+                  <DocCheckLarix requestId={request.id} canEdit={canEdit && !isDeleted} refreshKey={refreshKey} onSaved={markWritten} />
                 </div>
               </div>
             </div>
@@ -500,42 +422,10 @@ export default function DocCheckDetailModal({
           )}
 
           {tab === 'history' && (
-            !historyLoaded ? <p className="dc-muted">Загрузка…</p>
-              : history.length === 0 ? <p className="dc-muted">Изменений пока нет</p>
-                : (
-                  <ul className="dc-history">
-                    {history.map(h => (
-                      <li key={h.id}>
-                        <div className="dc-history-head">
-                          <span className="dc-history-event">
-                            {h.event_type === 'field_updated' && FIELD_LABEL[h.field_name]
-                              ? FIELD_LABEL[h.field_name]
-                              : (EVENT_LABEL[h.event_type] || h.event_type)}
-                          </span>
-                          <span className="dc-history-date">{fmtDateTime(h.changed_at)}</span>
-                        </div>
-                        {h.event_type === 'status_changed' ? (
-                          <div className="dc-history-text">
-                            <span className="dc-history-old">{DOC_CHECK_STATUS_LABEL[h.old_value] || h.old_value || '—'}</span>
-                            {' → '}
-                            {DOC_CHECK_STATUS_LABEL[h.new_value] || h.new_value || '—'}
-                          </div>
-                        ) : FILE_EVENTS.has(h.event_type) ? (
-                          <div className="dc-history-text">{fileHistoryText(h)}</div>
-                        ) : h.event_type === 'field_updated' ? (
-                          <div className="dc-history-text">
-                            <span className="dc-history-old">{historyValue(h.field_name, h.old_value, ctx)}</span>
-                            {' → '}
-                            {historyValue(h.field_name, h.new_value, ctx)}
-                          </div>
-                        ) : h.description ? (
-                          <div className="dc-history-text">{h.description}</div>
-                        ) : null}
-                        <div className="dc-history-who">{h.changed_by_name || 'Неизвестный пользователь'}</div>
-                      </li>
-                    ))}
-                  </ul>
-                )
+            <DocCheckHistory
+              requestId={request.id} revision={`${refreshKey}:${historyRev}:${wrote}`} cache={historyCache}
+              employees={employees} objects={objects} counterparties={counterparties} tendersById={tendersById}
+            />
           )}
         </div>
 
