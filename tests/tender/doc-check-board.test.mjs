@@ -622,6 +622,40 @@ describe('«Заявки на проверку ДП/ДС» в браузере',
     }
   })
 
+  it('«В архив» уносит все карточки колонки с учётом фильтров, а не только показанные двадцать', async () => {
+    for (const search of ['', 'ДС № 1']) {
+      const { page, errors, close } = await openPage('&docCheckMany=150')
+      try {
+        const asked = []
+        page.on('dialog', (d) => asked.push(d.message()))
+        const archived = () => page.evaluate(() => window.__fakeDb.doc_check_requests.filter((r) => r.status === 'done' && r.archived_at).length)
+        const before = await archived()
+        const all = (await counts(page)).done
+        if (search) {
+          await page.locator('.dc-search').fill(search)
+          await page.waitForFunction((total) => Number(document.querySelector('.sh-board__column[data-column="done"] .sh-board__count').textContent) < total, all)
+        }
+        const n = (await counts(page)).done
+        assert.ok(n > 20 && (search ? n < all : n === all), `карточек в колонке: ${n} из ${all}`)
+        assert.equal((await cardsIn(page, 'done')).length, 20)
+        await column(page, 'done').getByRole('button', { name: 'Отправить завершённые в архив' }).click()
+        await page.waitForFunction(() => window.__supabaseStats.active === 0)
+        assert.equal(asked.length, 1)
+        assert.ok(asked[0].includes(`(${n})`), `в вопросе ${n}: ${asked[0]}`)
+        await page.waitForFunction((want) => window.__fakeDb.doc_check_requests.filter((r) => r.status === 'done' && r.archived_at).length >= want,
+          before + n, { timeout: 10000 }).catch(() => {})
+        assert.equal(await archived() - before, n)
+        if (search) {
+          await page.locator('.dc-search').fill('')
+          await page.waitForFunction((rest) => Number(document.querySelector('.sh-board__column[data-column="done"] .sh-board__count').textContent) === rest, all - n)
+        }
+        assert.deepEqual(errors, [])
+      } finally {
+        await close()
+      }
+    }
+  })
+
   // Жест за поле карточки, а не за название: кнопка названия забрала бы фокус себе.
   const grab = async (page, status, id) => {
     const b = await column(page, status).locator(`.dc-card[data-id="${id}"]`).boundingBox()
